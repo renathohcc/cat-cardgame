@@ -11,8 +11,10 @@ MAP_X0, MAP_X1 = 60, 900            # centros da primeira e da ultima camada
 MAP_Y0, MAP_Y1 = 58, 434            # faixa vertical dos nos
 
 
-def node_rect(layer: int, idx: int, n_in_layer: int, n_layers: int) -> pygame.Rect:
-    cx = (MAP_X0 + MAP_X1) // 2 if n_layers < 2 else         MAP_X0 + (MAP_X1 - MAP_X0) * layer // (n_layers - 1)
+def node_rect(layer: int, idx: int, n_in_layer: int, n_layers: int, compact: bool = False) -> pygame.Rect:
+    """`compact` = mapa curto e centrado (a run diz qual torneio e)."""
+    x0, x1 = (240, 720) if compact else (MAP_X0, MAP_X1)
+    cx = (x0 + x1) // 2 if n_layers < 2 else x0 + (x1 - x0) * layer // (n_layers - 1)
     cy = MAP_Y0 + (MAP_Y1 - MAP_Y0) * (2 * idx + 1) // (2 * n_in_layer)
     r = pygame.Rect(0, 0, NODE_W, NODE_H)
     r.center = (cx, cy)

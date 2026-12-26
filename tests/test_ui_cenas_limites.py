@@ -397,5 +397,7 @@ def test_tela_de_fim_de_run_desenha_com_e_sem_retrato():
 def test_hub_novo_desenha_o_menu_sem_save():
     hub = HubController(load_game_content(), None, SEED, ai_delay=0.0)
     draw_hub_frame(pygame.Surface((W, H)), hub, UIState())
-    hub.adopt_save(new_game(load_game_content(), Random(SEED)))
+    s = new_game(load_game_content(), Random(SEED))
+    s.progress["estreia_vencida"] = True            # E1.9: cenas de breed precisam dele liberado
+    hub.adopt_save(s)
     draw_hub_frame(pygame.Surface((W, H)), hub, UIState())

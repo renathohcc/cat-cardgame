@@ -22,6 +22,10 @@ from core.manias import KNOWN_MANIAS, attack_damage
 from core.odds import BreedOdds, breed_odds, iv_distribution, mania_distribution
 from core.prestige import (PrestigeInfo, prestige_info, prestige_level, prestige_reached,
                            update_prestige)
+from core.progression import (available_stages, breed_unlocked, buy_hp_upgrade,
+                              can_buy_hp_upgrade, default_progress, default_stage,
+                              milestone_info, milestones_status, next_hp_upgrade, run_hp,
+                              tutorial_texts, unlocked, unlocked_tricks)
 from core.rations import IvChoice, ParentChoice, choice_from_dict, choice_to_dict
 from core.run import Run, new_run, new_run_from_save, node_reward
 from core.runend import RunSettlement, close_run, run_earnings
@@ -56,4 +60,9 @@ __all__ = ["neighbor_slots", "neighbors", "front_slot", "front_cat", "recalc_pos
            "mania_distribution",
            # E1.4 (deck 8+4, coleiras, mapa)
            "player_deck_size", "player_tricks", "KNOWN_COLLARS", "card_cost",
-           "generate_map", "node_reward"]
+           "generate_map", "node_reward",
+           # E1.9 (progressao)
+           "available_stages", "default_stage", "breed_unlocked", "unlocked",
+           "unlocked_tricks", "run_hp", "next_hp_upgrade", "can_buy_hp_upgrade",
+           "buy_hp_upgrade", "milestone_info", "milestones_status", "tutorial_texts",
+           "default_progress"]

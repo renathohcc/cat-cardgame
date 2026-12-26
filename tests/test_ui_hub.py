@@ -23,6 +23,7 @@ import pygame
 
 from core import cat_stats, new_game, read_save, save_to_dict, write_save
 from ui import layout_hub as LH
+from ui_eco_helpers import iniciar_liga
 from ui.controller import load_game_content
 from ui.hub_controller import HubController
 from ui.render import UIState
@@ -42,6 +43,18 @@ SEED = 7
 @pytest.fixture(scope="module")
 def content():
     return load_game_content()
+
+
+def test_antes_da_estreia_iniciar_run_abre_o_torneio_so_com_a_estreia(content, tmp_path):
+    h = HubController(content, tmp_path / "save.json", SEED, ai_delay=0.0)
+    h.click(("menu", "new_game"))
+    _col(h)
+    h.click(("start",))
+    assert h.mode == "torneio"
+    h.click(("stage", "liga"))                  # bloqueada: nada acontece
+    assert h.mode == "torneio" and h.rc is None
+    h.click(("stage", "estreia"))
+    assert h.mode == "run" and h.rc.run.stage == "estreia"
 
 
 def hub_disco(content, tmp_path: Path, seed: int = SEED) -> tuple[HubController, Path]:
@@ -310,7 +323,7 @@ def test_falha_de_gravacao_no_fim_da_run_vira_aviso(content, tmp_path):
     h = HubController(content, caminho_invalido(tmp_path), SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
     _col(h)
-    h.click(("start",))
+    iniciar_liga(h)
     h.key_escape()
     h.click(("quit_yes",))
     assert h.mode == "resultado"
@@ -369,7 +382,7 @@ def test_iniciar_run_so_com_exatamente_8(content):
     assert h.mode == "colecao" and h.col.toast is not None
     clicar_linha(h, h.col.rows()[7].cat.id)
     assert h.col.can_start
-    h.click(("start",))
+    iniciar_liga(h)
     assert h.mode == "run" and h.rc is not None
 
 
@@ -742,7 +755,7 @@ def iniciar_run(h: HubController) -> None:
     _col(h)
     if h.confirm_new:
         h.click(("confirm_yes",))
-    h.click(("start",))
+    iniciar_liga(h)
     assert h.mode == "run"
 
 
@@ -799,6 +812,7 @@ def test_nova_run_usa_semente_diferente_e_funciona_em_sequencia(content, tmp_pat
     h.key_enter()
     assert h.mode == "cercado"
     h.click(("pen_btn", "start"))            # botao INICIAR RUN do cercado
+    h.click(("stage", "liga"))                # E1.9: escolha do torneio
     assert h.mode == "run" and h.runs_started == 2
 
 

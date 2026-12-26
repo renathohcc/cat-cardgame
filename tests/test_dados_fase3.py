@@ -64,14 +64,14 @@ def test_load_content_carrega_efeitos_especiais_e_inimigos():
     assert len(c.effects) == 8 and len(c.specials) == 8 and len(c.enemies) == 4
 
 
-def test_dados_batem_com_o_pacote_c_de_dificuldade():
-    """E1.7a: valores aprovados pelo Renatho (pacote C sem os ajustes de manias)."""
+def test_dados_batem_com_os_numeros_da_progressao():
+    """E1.9: especificacao 2026-12-25 (secoes 1 e 2) e contratos da progressao."""
     regras = json.loads((DATA / "rules.json").read_text("utf-8"))
-    assert regras["run_hp"] == {"leader_hp": 40, "rest_heal": 16}
+    assert regras["run_hp"] == {"leader_hp": 20, "rest_heal": 8}
     assert regras["duel"]["leader_hp"] == 20                    # duelo avulso nao muda
     inim = {e["id"]: e for e in json.loads((DATA / "enemies.json").read_text("utf-8"))["enemies"]}
     assert {k: e["lider_hp"] for k, e in inim.items()} == {
-        "tonho-sem-sorte": 12, "irmaos-pimenta": 12, "berenice-da-matilha": 18,
+        "tonho-sem-sorte": 16, "irmaos-pimenta": 16, "berenice-da-matilha": 22,
         "madame-fifi-pelucia": 25}
     chefe = {(e["carta"], e["iv_atk"], e["iv_hp"])
              for e in inim["madame-fifi-pelucia"]["deck"] if "iv_atk" in e}
@@ -83,7 +83,7 @@ def test_dados_batem_com_a_proposta_aprovada():
     assert ef["rugido-de-guerra"]["acoes"][0]["duracao"] == "turno"
     assert all(e["custo"] >= 1 for e in ef.values())
     inim = {e["id"]: e for e in json.loads((DATA / "enemies.json").read_text("utf-8"))["enemies"]}
-    assert inim["berenice-da-matilha"]["lider_hp"] == 18       # pacote C (E1.7a)
+    assert inim["berenice-da-matilha"]["lider_hp"] == 22       # E1.9
     assert inim["madame-fifi-pelucia"]["lider_hp"] == 25
     assert inim["madame-fifi-pelucia"]["regra_propria"] == {
         "id": "banho-de-espuma", "nome": "Banho de Espuma",

@@ -9,6 +9,7 @@ import jsonschema
 
 from core.collars import KNOWN_COLLARS
 from core.manias import KNOWN_MANIAS
+from core.progression import POOL_KINDS, unlocked, unlocked_tricks
 from core.types import Content
 
 _REQUIRED = {
@@ -62,9 +63,11 @@ def player_deck_size(content: Content) -> int:
     return int(cfg["cats"] if cfg else content.rules["duel"]["deck_size"])
 
 
-def player_tricks(content: Content) -> list[str]:
-    """Cartas fixas que entram no deck da run (rules.player_deck.tricks)."""
-    return list((content.rules.get("player_deck") or {}).get("tricks", []))
+def player_tricks(content: Content, progress: dict[str, Any] | None = None) -> list[str]:
+    """Truques que entram no deck da run: os liberados em `progress`
+    (`save.progress`); sem `progress`, todos. Sem data/progression.json vale
+    rules.player_deck.tricks."""
+    return unlocked_tricks(content, progress)
 
 
 def actions_of(raw: Any) -> list[dict[str, Any]]:
@@ -180,9 +183,31 @@ def _cross_check_etapa1(content: Content) -> None:
     unknown = sorted(set(content.collars) - KNOWN_COLLARS)
     if unknown:
         raise ValueError(f"collars.json: coleiras sem regra no core: {unknown}")
-    for cid in player_tricks(content):
+    for cid in (content.rules.get("player_deck") or {}).get("tricks", []):
         if cid not in content.effects and cid not in content.specials:
             raise ValueError(f"rules.json: player_deck usa carta inexistente '{cid}'")
+
+
+def _cross_check_progression(content: Content) -> None:
+    prog = content.progression
+    if prog is None:
+        return
+    cards = set(content.effects) | set(content.specials)
+    known = {"tricks": cards, "effects": set(content.effects),
+             "specials": set(content.specials), "collars": set(content.collars)}
+    everything = unlocked(content)
+    for kind in POOL_KINDS:
+        for i in everything[kind]:
+            if i not in known[kind]:
+                raise ValueError(f"progression.json: {kind} usa id inexistente '{i}'")
+    levels = [u["level"] for u in prog["hp_upgrades"]]
+    if levels != list(range(1, len(levels) + 1)):
+        raise ValueError("progression.json: hp_upgrades deve ter niveis 1..N em ordem")
+    estreia = prog["estreia"]
+    used = {e for ids in estreia["mapgen"]["enemies"].values() for e in ids}
+    for en in used | set(estreia["leader_hp"]):
+        if en not in content.enemies:
+            raise ValueError(f"progression.json: estreia usa inimigo inexistente '{en}'")
 
 
 def load_content(data_dir: Path) -> Content:
@@ -192,7 +217,8 @@ def load_content(data_dir: Path) -> Content:
         docs[name] = _read(data_dir, name)
         _validate(data_dir, name, docs[name])
     extras: dict[str, Any] = {}
-    for name in ("specials", "effects", "enemies", "run", "shop", "manias", "collars"):
+    for name in ("specials", "effects", "enemies", "run", "shop", "manias", "collars",
+                 "progression"):
         if (data_dir / f"{name}.json").exists():
             doc = _read(data_dir, name)
             _validate(data_dir, name, doc)
@@ -210,6 +236,7 @@ def load_content(data_dir: Path) -> Content:
         shop=extras.get("shop", {}),
         manias=_index(extras.get("manias", {}).get("manias", []), "manias"),
         collars=_index(extras.get("collars", {}).get("collars", []), "collars"),
+        progression=extras.get("progression"),
     )
     _cross_check(content)
     _cross_check_phase3(content)
@@ -217,4 +244,5 @@ def load_content(data_dir: Path) -> Content:
     _cross_check_shop(content)
     _cross_check_manias(content)
     _cross_check_etapa1(content)
+    _cross_check_progression(content)
     return content

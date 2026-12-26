@@ -51,6 +51,7 @@ def content():
 def save_com(content, n: int = 16):
     """n adultos (machos nos indices pares, femeas nos impares), deck = 8 primeiros."""
     s = new_game(content, Random(SEED))
+    s.progress["estreia_vencida"] = True       # E1.9: breed so abre depois da Estreia
     base = list(s.cats)
     i = 0
     while len(s.cats) < n:
@@ -122,6 +123,8 @@ def voltar_a_colecao(h: HubController) -> None:
             return
         if h.mode == "novidades":
             h.click(("news_continue",))
+        elif h.notices:                 # E1.9: o aviso de marcos segura o clique
+            h.click(("notice_ok",))
         elif h.mode == "adocao":
             h.click(("reveal_all",))
             h.click(("adopt", h.adopt.visible_ids()[0]))
@@ -523,6 +526,7 @@ def test_falha_de_gravacao_no_fim_da_run_com_nascimento_nao_levanta(content, tmp
     (tmp_path / "arq").write_text("x")
     h = HubController(content, tmp_path / "arq" / "x" / "save.json", SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
+    h.save.progress["estreia_vencida"] = True      # E1.9: breed so abre depois da Estreia
     _col(h)
     h.save.cats.extend(save_com(content, 16).cats[12:])
     start_breed(content, h.save, *casal(h.save))

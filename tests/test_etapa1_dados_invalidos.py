@@ -56,7 +56,7 @@ def elite_com_mania_em_todos(d):
 
 
 def truque_inexistente(d):
-    d["rules"]["player_deck"]["tricks"][0] = "truque-fantasma"
+    d["progression"]["start"]["tricks"][0] = "truque-fantasma"
 
 
 def mapgen_tipo_errado(d):
@@ -76,8 +76,36 @@ def mania_repetida(d):
 
 
 CASOS = [mania_inexistente, mania_em_efeito, mania_em_batalha, chefe_sem_mania,
-         elite_sem_nenhuma_mania, elite_com_mania_em_todos, truque_inexistente,
+         elite_sem_nenhuma_mania, elite_com_mania_em_todos,
          mapgen_tipo_errado, mapgen_inimigo_inexistente, chances_nao_somam_1, mania_repetida]
+
+
+def truque_liberado_duas_vezes(d):
+    d["progression"]["milestones"][2]["unlocks"]["tricks"] = ["arranhao-certeiro"]
+
+
+def coleira_que_ninguem_libera(d):
+    d["progression"]["start"]["collars"].pop()
+
+
+def espirito_inexistente(d):
+    d["progression"]["start"]["specials"][0] = "espirito-fantasma"
+
+
+CASOS_PROGRESSAO = [truque_inexistente, truque_liberado_duas_vezes, coleira_que_ninguem_libera,
+                    espirito_inexistente]
+
+
+def test_dados_reais_passam_na_checagem_da_progressao():
+    assert validate_data.check_progression(copy.deepcopy(DOCS)) == 0
+
+
+@pytest.mark.parametrize("estraga", CASOS_PROGRESSAO, ids=[f.__name__ for f in CASOS_PROGRESSAO])
+def test_validate_data_recusa_progressao_quebrada(estraga, capsys):
+    docs = copy.deepcopy(DOCS)
+    estraga(docs)
+    assert validate_data.check_progression(docs) >= 1
+    assert "FALHA" in capsys.readouterr().out
 
 
 def test_dados_reais_passam_na_checagem_da_etapa_1():

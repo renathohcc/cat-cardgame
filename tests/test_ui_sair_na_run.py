@@ -18,6 +18,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 
 from core import has_pending_adoption, read_save
+from ui_eco_helpers import iniciar_liga
 from ui.controller import load_game_content
 from ui.hub_controller import HubController
 
@@ -33,8 +34,9 @@ def hub_em_run(content, tmp_path: Path) -> tuple[HubController, Path]:
     p = tmp_path / "save.json"
     h = HubController(content, p, SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
+    h.save.progress["estreia_vencida"] = True       # E1.9: estes testes sao da Liga
     h.click(("pen_btn", "colecao"))
-    h.click(("start",))
+    iniciar_liga(h)
     assert h.mode == "run"
     return h, p
 
@@ -177,6 +179,7 @@ def test_fechar_sem_run_nao_muda_o_save(content, tmp_path, modo):
     p = tmp_path / "save.json"
     h = HubController(content, p, SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
+    h.save.progress["estreia_vencida"] = True       # E1.9: estes testes sao da Liga
     if modo == "menu":
         h.go_menu()
     assert h.mode == modo

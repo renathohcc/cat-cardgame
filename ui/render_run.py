@@ -64,11 +64,18 @@ def draw_connections(surf: pygame.Surface, rc: RunController) -> None:
         pygame.draw.line(surf, col, rects[a].midright, rects[b].midleft, w)
 
 
+def node_word(rc: RunController, tipo: str, table: dict[str, str]) -> str:
+    """Nome do tipo de no; na Estreia a chefe e a final do torneio."""
+    if tipo == "chefe" and rc.run.stage == "estreia":
+        return "Final" if table is NODE_LONG else "FINAL"
+    return table[tipo]
+
+
 def node_tip(rc: RunController, node: dict) -> list[tuple[str, tuple]]:
     tipo = node["tipo"]
-    rw = node_reward(rc.content, tipo)
+    rw = node_reward(rc.content, tipo, rc.run.stage)
     lines: list[tuple[str, tuple]] = [(rc.node_title(node), C["text"]),
-                                      (NODE_LONG[tipo], NODE_COLOR[tipo])]
+                                      (node_word(rc, tipo, NODE_LONG), NODE_COLOR[tipo])]
     e = rc.enemy_of(node)
     if e:
         lines.append((f"Deck do inimigo: {sum(d.get('qtd', 1) for d in e['deck'])} cartas", C["dim"]))
@@ -111,7 +118,7 @@ def draw_node(surf: pygame.Surface, rc: RunController, layer: int, node: dict, r
         pygame.draw.rect(surf, col, r, 2, border_radius=8)
     draw_node_icon(surf, tipo, r.centerx, r.y + 18, col, 1)
     ink = mix(C["text"], C["bg"], fade)
-    font.draw(surf, NODE_NAME[tipo], r.centerx, r.y + 34, ink, 1, "center")
+    font.draw(surf, node_word(rc, tipo, NODE_NAME), r.centerx, r.y + 34, ink, 1, "center")
     pygame.draw.line(surf, mix(base, C["bg"], max(fade, 0.5)), (r.x + 10, r.y + 49), (r.right - 11, r.y + 49))
     for k, line in enumerate(rc.reward_lines(node)):
         text_fit(surf, line, r.centerx, r.y + 56 + 15 * k, mix(C["dim"], C["bg"], fade * 0.7), r.w - 6,
@@ -140,7 +147,9 @@ def deck_text(rc: RunController) -> str:
 
 def draw_map(surf: pygame.Surface, rc: RunController, ui: UIState) -> None:
     r = rc.run
-    Wd.title(surf, "MAPA DA RUN", 24, 16, C["text"], 2)
+    Wd.title(surf, "ESTREIA" if r.stage == "estreia" else "MAPA DA RUN", 24, 16, C["text"], 2)
+    if r.stage == "estreia":
+        font.draw(surf, "Torneio do beco", 24, 46, C["dim"], 1)
     draw_leader_hp(surf, rc)
     draw_connections(surf, rc)
     hover: tuple[dict, pygame.Rect] | None = None

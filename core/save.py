@@ -15,13 +15,14 @@ from typing import Any
 
 from core.cats import roll_cat, roll_mania
 from core.content import player_deck_size
+from core.progression import default_progress, milestones_met
 from core.types import Cat, Content
 
 __all__ = ["SaveData", "new_game", "save_to_dict", "save_from_dict",
            "write_save", "read_save", "meta_cfg", "start_cats", "name_max_length",
            "SCHEMA_VERSION", "migrate_save_dict"]
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 _ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _V1_KEYS = ("schema_version", "cats", "deck", "coins", "next_cat_id", "breeding",
             "pity", "progress", "dex", "items", "settings")
@@ -32,7 +33,7 @@ _LIFETIME_KEYS = ("runs_completed", "duels_won")
 _CAT_REQUIRED = ("id", "breed", "sex", "nature", "iv_atk", "iv_hp", "stage",
                  "rest_runs_left", "runs_as_kitten", "generation", "parents", "history")
 _CAT_KEYS = _CAT_REQUIRED + ("name", "mania")
-_OLD_VERSIONS = (1, 2)
+_OLD_VERSIONS = (1, 2, 3)
 
 
 @dataclass
@@ -44,7 +45,8 @@ class SaveData:
     breeding: list[dict[str, Any]] = field(default_factory=list)
     pity: dict[str, Any] = field(default_factory=lambda: {"runs_without_high_iv": 0})
     progress: dict[str, Any] = field(default_factory=lambda: {
-        "leagues_cleared": 0, "best_distance": 0, "records": {}})
+        "leagues_cleared": 0, "best_distance": 0, "records": {},
+        **default_progress()})
     dex: dict[str, Any] = field(default_factory=lambda: {
         "breeds_seen": [], "perfect_cats": []})
     items: dict[str, Any] = field(default_factory=lambda: {"nature_item": False})
@@ -97,16 +99,37 @@ def format_cat_id(n: int) -> str:
 
 
 def new_game(content: Content, rng: Random) -> SaveData:
-    """Jogo novo: `start_cats` adultos sorteados; o deck ja vem com eles."""
+    """Jogo novo: `start_cats` adultos sorteados; o deck ja vem com eles.
+
+    Com data/progression.json: IV de 1 a `start.iv_max` (pesos de rules.iv_weights)
+    e exatamente `start.cats_with_mania` gatos com mania, ao menos um deles no
+    deck inicial."""
     save = SaveData(rations=zero_rations(content))
-    for _ in range(start_cats(content)):
-        cat = roll_cat(content, rng)
+    for cat in _starting_cats(content, rng):
         cat.id = format_cat_id(save.next_cat_id)
         save.next_cat_id += 1
         save.cats.append(cat)
         register_dex(save, cat)
     save.deck = [c.id for c in save.cats][: player_deck_size(content)]
     return save
+
+
+def _starting_cats(content: Content, rng: Random) -> list[Cat]:
+    n = start_cats(content)
+    if content.progression is None:
+        return [roll_cat(content, rng) for _ in range(n)]
+    start = content.progression["start"]
+    weights = {int(k): v for k, v in content.rules["iv_weights"].items()
+               if int(k) <= start["iv_max"]}
+    cats = [roll_cat(content, rng, iv_weights=weights, with_mania=False)
+            for _ in range(n)]
+    count = min(start["cats_with_mania"], n) if content.manias else 0
+    if count:
+        first = rng.randrange(min(n, player_deck_size(content)))
+        others = rng.sample([i for i in range(n) if i != first], count - 1)
+        for i in [first, *others]:
+            cats[i].mania = roll_mania(content, rng)
+    return cats
 
 
 # ------------------------------------------------------------ serializacao
@@ -203,9 +226,8 @@ def _cat_from_dict(d: Any, i: int, content: Content | None) -> Cat:
     if "mania" in d and (not isinstance(mania, str) or not _ID_RE.match(mania)):
         raise ValueError(f"save invalido: {where}.mania invalida: {mania!r}")
     if content is not None:
-        if content.manias and mania not in content.manias:
-            raise ValueError(f"save invalido: {where}: mania ausente ou inexistente "
-                             f"({mania!r})")
+        if content.manias and mania is not None and mania not in content.manias:
+            raise ValueError(f"save invalido: {where}: mania inexistente ({mania!r})")
         if d["breed"] not in content.breeds:
             raise ValueError(f"save invalido: {where}: raca inexistente '{d['breed']}'")
         if d["nature"] not in content.natures:
@@ -229,7 +251,7 @@ def _is_old_version(version: Any) -> bool:
 def save_from_dict(d: Any, content: Content | None = None,
                    rng: Random | None = None) -> SaveData:
     """Valida e constroi o SaveData. Com `content`, confere tambem raca/natureza/
-    mania existentes e o tamanho maximo do deck. Save v1/v2 e migrado (`rng`: ver
+    mania existentes e o tamanho maximo do deck. Save v1/v2/v3 e migrado (`rng`: ver
     `migrate_save_dict`; sem `content` as manias nao sao sorteadas). Erro -> ValueError."""
     if not isinstance(d, dict):
         raise ValueError("save invalido: raiz deve ser objeto")
@@ -300,6 +322,9 @@ def save_from_dict(d: Any, content: Content | None = None,
         m = re.fullmatch(r"c-(\d+)", cid)
         if m and int(m.group(1)) >= next_id:
             raise ValueError(f"save invalido: next_cat_id ({next_id}) <= id existente '{cid}'")
+    if pending is not None and content is not None and content.manias \
+            and any(c.mania is None for c in pending["cats"]):
+        raise ValueError("save invalido: pending_adoption com gato sem mania")
     pity, progress = _dict(d, "pity"), _dict(d, "progress")
     dex, items = _dict(d, "dex"), _dict(d, "items")
     settings = _dict(d, "settings")
@@ -308,6 +333,7 @@ def save_from_dict(d: Any, content: Content | None = None,
     _int(progress.get("best_distance"), "progress.best_distance", 0)
     if not isinstance(progress.get("records"), dict):
         raise ValueError("save invalido: progress.records deve ser objeto")
+    _check_progression_fields(progress, content)
     for k in ("breeds_seen", "perfect_cats"):
         if not isinstance(dex.get(k), list):
             raise ValueError(f"save invalido: dex.{k} deve ser lista")
@@ -325,6 +351,23 @@ def save_from_dict(d: Any, content: Content | None = None,
                     dex=copy.deepcopy(dex), items=copy.deepcopy(items),
                     settings=copy.deepcopy(settings), pending_adoption=pending,
                     migrated_from=migrated_from, deck_trimmed=trimmed, **econ)
+
+
+def _check_progression_fields(progress: dict[str, Any], content: Content | None) -> None:
+    if not isinstance(progress.get("estreia_vencida"), bool):
+        raise ValueError("save invalido: progress.estreia_vencida deve ser booleano")
+    prog = content.progression if content is not None else None
+    top = len(prog["hp_upgrades"]) if prog else None
+    _int(progress.get("hp_level"), "progress.hp_level", 0, top)
+    _int(progress.get("runs_completed"), "progress.runs_completed", 0)
+    done = _id_list(progress.get("milestones"), "progress.milestones")
+    if len(set(done)) != len(done):
+        raise ValueError("save invalido: progress.milestones repetidos")
+    if prog:
+        known = {m["id"] for m in prog["milestones"]}
+        for i in done:
+            if i not in known:
+                raise ValueError(f"save invalido: marco inexistente '{i}'")
 
 
 def _check_ration_choice(rc: Any, i: int) -> None:
@@ -368,20 +411,76 @@ def _check_shop_ids(content: Content, areas: list[str], decos: list[str],
 
 def migrate_save_dict(d: dict[str, Any], content: Content | None = None,
                       rng: Random | None = None) -> dict[str, Any]:
-    """Save v1/v2 -> v3 (copia; nao muta `d`). Acrescenta so os campos novos;
+    """Save v1/v2/v3 -> v4 (copia; nao muta `d`). Acrescenta so os campos novos;
     qualquer defeito do arquivo antigo continua para a validacao reclamar.
+
+    v4: quem ja jogou alguma run comeca com a Estreia vencida e sem melhorias; ganha
+    os marcos que o historico comprova (`_proven_triggers`; precisa de `content`);
+    a colecao fica como esta.
 
     As manias dos gatos existentes sao sorteadas com `rng`. Sem `rng`, a semente
     vem do proprio conteudo do save: reler o mesmo arquivo antigo da as mesmas
     manias (fechar sem gravar nao permite sortear de novo)."""
     out = copy.deepcopy(d)
-    if out.get("schema_version") == 1:
+    version = out.get("schema_version")
+    if version == 1:
         _migrate_v1(out, content)
-    if rng is None:
-        rng = Random(_digest(d))
-    _migrate_v2(out, content, rng)
+    if version in (1, 2):
+        if rng is None:
+            rng = Random(_digest(d))
+        _migrate_v2(out, content, rng)
+    _migrate_v3(out, content)
     out["schema_version"] = SCHEMA_VERSION
     return out
+
+
+def _migrate_v3(out: dict[str, Any], content: Content | None) -> None:
+    progress = out.get("progress")
+    if not isinstance(progress, dict):
+        return
+    cats = _dict_items(out.get("cats"))
+    history = [c["history"] for c in cats if isinstance(c.get("history"), dict)]
+    values = default_progress()
+    values["runs_completed"] = max(
+        [_count(out.get("lifetime"), "runs_completed")]
+        + [_count(h, "runs") for h in history])
+    met = _proven_triggers(out, cats, history, content)
+    values["estreia_vencida"] = "win_estreia" in met
+    if content is not None and content.progression is not None:
+        values["milestones"] = milestones_met(content, met, values["runs_completed"])
+    for key, value in values.items():
+        progress.setdefault(key, value)
+
+
+def _count(block: Any, key: str) -> int:
+    v = block.get(key) if isinstance(block, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def _proven_triggers(out: dict[str, Any], cats: list[dict[str, Any]],
+                     history: list[dict[str, Any]], content: Content | None) -> set[str]:
+    """Gatilhos de marco que o save antigo prova (saves v1 nao tinham lifetime nem
+    historico). Elite nao deixa registro, entao nunca entra."""
+    progress, lifetime = out.get("progress"), out.get("lifetime")
+    litter = any(c.get("parents") or _count(c, "generation") > 1 for c in cats)
+    league = (_count(progress, "leagues_cleared") > 0
+              or out.get("first_league_win_claimed") is True
+              or any(_count(h, "bosses_defeated") for h in history))
+    layer = _count(progress, "best_distance")     # nos vencidos na melhor run
+    played = (litter or league or layer > 0
+              or any(_count(lifetime, k) for k in _LIFETIME_KEYS)
+              or any(_count(h, k) for h in history for k in ("runs", "duels_won")))
+    met: set[str] = set()
+    if played:
+        met.add("win_estreia")
+    if litter:
+        met.add("first_litter")
+    if league:                       # venceu a chefe: passou por todas as camadas
+        met.add("reach_boss")
+        gen = ((content.run or {}).get("mapgen") or {}) if content is not None else {}
+        layer = max(layer, int(gen.get("layers", 0)))
+    met.add(f"reach_layer:{layer}")
+    return met
 
 
 def _digest(d: dict[str, Any]) -> int:
@@ -501,7 +600,7 @@ def v1_backup_path(path: str | Path) -> Path:
 
 
 def _backup_old(path: Path) -> str | None:
-    """Se `path` guarda um save v1/v2, preserva em `<nome>.v<n>.bak` (atomico). O
+    """Se `path` guarda um save v1/v2/v3, preserva em `<nome>.v<n>.bak` (atomico). O
     primeiro vale: se o backup ja existe, nao e sobrescrito. Devolve aviso ou None."""
     version = None
     try:
@@ -529,7 +628,7 @@ def _backup_old(path: Path) -> str | None:
 
 def write_save(save: SaveData, path: str | Path) -> str | None:
     """Escrita atomica: temporario na mesma pasta + replace. Se o arquivo atual e um
-    save v1/v2, antes o preserva em `<nome>.v<n>.bak`. Devolve um aviso (texto) se esse
+    save v1/v2/v3, antes o preserva em `<nome>.v<n>.bak`. Devolve um aviso (texto) se esse
     backup falhou; a gravacao segue mesmo assim."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

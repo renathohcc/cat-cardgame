@@ -44,7 +44,7 @@ def conteudo(deck: str) -> Content:
         return c
     rules = copy.deepcopy(c.rules)
     rules["player_deck"] = copy.deepcopy(DECKS[deck])
-    return replace(c, rules=rules)
+    return replace(c, rules=rules, progression=None)   # sem progressao, os truques vem de `rules`
 
 
 def time_de_gatos(content: Content, base: str, perfil: str) -> list:

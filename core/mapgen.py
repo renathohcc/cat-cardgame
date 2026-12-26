@@ -57,14 +57,15 @@ def _widths(gen: dict[str, Any], rng: Random) -> list[int]:
     return widths
 
 
-def _types(gen: dict[str, Any], rng: Random, widths: list[int]) -> list[list[str]]:
+def _types(gen: dict[str, Any], rng: Random, widths: list[int],
+           choices: list[str]) -> list[list[str]]:
     n = len(widths)
     names = list(gen["node_weights"])
     weights = [gen["node_weights"][k] for k in names]
     types = [["batalha"]]
     for i in range(1, n - 2):
         types.append(rng.choices(names, weights=weights, k=widths[i]))
-    types += [["descanso"], ["chefe"]]
+    types += [choices or ["descanso"], ["chefe"]]
     first = gen["elite_from_layer"] - 1
     spots = [(i, j) for i in range(max(1, first), n - 2) for j in range(widths[i])]
     count = min(len(spots), rng.randint(gen["elite_min"], gen["elite_max"]))
@@ -91,16 +92,28 @@ def _enemies(gen: dict[str, Any], rng: Random,
     return out
 
 
-def generate_map(gen: dict[str, Any], rng: Random) -> list[Layer]:
+def generate_map(gen: dict[str, Any], rng: Random,
+                 choice_before_boss: bool = False) -> list[Layer]:
+    """A penultima camada e sempre um descanso. Com `choice_before_boss` (Estreia)
+    ela vira uma escolha: um no de cada tipo com peso > 0 em `node_weights`, todos
+    ligados a camada anterior e ao chefe."""
     widths = _widths(gen, rng)
-    types = _types(gen, rng, widths)
+    choices = ([t for t, w in gen["node_weights"].items() if w > 0]
+               if choice_before_boss else [])
+    if choices:
+        widths[-2] = len(choices)
+    types = _types(gen, rng, widths, choices)
     enemies = _enemies(gen, rng, types)
     ids = [[f"c{i + 1}-{j + 1}-{t}" for j, t in enumerate(layer)]
            for i, layer in enumerate(types)]
     layers: list[Layer] = []
     for i, layer in enumerate(types):
         links: list[list[int]] = [[] for _ in layer]
-        if i + 1 < len(types):
+        if choices and i == len(types) - 3:      # todos chegam a escolha
+            links = [list(range(widths[i + 1])) for _ in layer]
+        elif choices and i == len(types) - 2:    # as duas opcoes levam ao chefe
+            links = [[0] for _ in layer]
+        elif i + 1 < len(types):
             patterns = link_patterns(widths[i], widths[i + 1], gen["links_min"],
                                      gen["links_max"])
             if not patterns:

@@ -90,6 +90,9 @@ def new_duel(content: Content, rng: Random, player: DeckSpec, enemy: DeckSpec,
                                   enemy.leader_hp_max, enemy.collars)}
     rng.shuffle(sides["player"].deck)
     rng.shuffle(sides["enemy"].deck)
+    for side, spec in (("player", player), ("enemy", enemy)):
+        if spec.mania_in_hand:
+            _mania_to_hand(sides[side].deck, rules["initial_hand"], rng)
     log: list[Event] = []
     if player_first is None:
         player_first = rng.random() < 0.5
@@ -109,6 +112,18 @@ def new_duel(content: Content, rng: Random, player: DeckSpec, enemy: DeckSpec,
     _check_deadlock(duel, log)
     duel.log.extend(log)
     return duel
+
+
+def _mania_to_hand(deck: list[Card], hand: int, rng: Random) -> None:
+    """Se nenhuma das `hand` primeiras cartas e um gato com mania, troca uma delas
+    pelo primeiro gato com mania do deck (se houver)."""
+    top = min(hand, len(deck))
+    if not top or any(c.mania for c in deck[:top]):
+        return
+    found = next((i for i, c in enumerate(deck) if c.mania), None)
+    if found is not None:
+        slot = rng.randrange(top)
+        deck[slot], deck[found] = deck[found], deck[slot]
 
 
 def enemy_deck_spec(content: Content, enemy_id: str, rng: Random) -> DeckSpec:

@@ -25,10 +25,11 @@ def content():
 def so_gatos(content):
     c = copy.deepcopy(content)
     c.rules["player_deck"] = {"cats": 12, "tricks": []}
+    c.progression = None            # E1.9: sem progressao, os truques voltam a vir de `rules`
     return c
 
 
-def test_tamanho_e_truques_vem_de_rules_json(content):
+def test_sem_progresso_o_tamanho_e_8_e_os_4_truques_estao_liberados(content):
     assert player_deck_size(content) == 8 and player_tricks(content) == TRUQUES
 
 
@@ -66,7 +67,7 @@ def test_set_deck_e_autofill_pedem_8(content):
 def test_run_do_save_leva_o_deck_salvo_mais_os_truques(content):
     s = new_game(content, Random(1))
     r = new_run_from_save(content, s, Random(2))
-    assert [c.id for c in r.cats] == s.deck and r.cards == TRUQUES and r.deck_size() == 12
+    assert [c.id for c in r.cats] == s.deck and r.cards == TRUQUES[:2] and r.deck_size() == 10
 
 
 def test_save_com_deck_de_12_abre_com_os_8_primeiros_sem_perder_gato(content):

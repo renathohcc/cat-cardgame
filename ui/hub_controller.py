@@ -6,9 +6,11 @@ retomar run (sair do jogo no meio da run = `shutdown`: run abandonada, derrota, 
 foi vencido gravado no save).
 
 Modos: "menu" | "cercado" (hub: Criatorio animado) | "colecao" | "criatorio" (breed) | "run" |
-"novidades" | "adocao" | "resultado". Tudo que termina (adocao, resultado, colecao) volta ao cercado.
+"novidades" | "adocao" | "resultado" | "torneio" | "progresso". Tudo que termina (adocao, resultado, colecao) volta ao cercado.
 Elementos do menu: ("menu", "continue"|"new_game"|"quit") ("confirm_yes",) ("confirm_no",)
 Resultado: ("result_back",)
+Torneio: ("stage", "estreia"|"liga") ("stage_back",)   Progresso: ("buy_hp",) ("progress_back",)
+Por cima de qualquer tela: aviso de marcos ("notice_ok"|"notice_all",) e tutorial ("tut_ok"|"tut_skip",).
 """
 from __future__ import annotations
 
@@ -22,10 +24,14 @@ from dataclasses import dataclass
 
 from core import (RunSettlement, SaveData, advance_after_run, close_run, create_adoption, has_pending_adoption,
                   kittens_in_basket, new_game, player_deck_size, player_tricks,
+                  available_stages, breed_unlocked, buy_hp_upgrade,
                   prestige_level, read_save, update_prestige, write_save)
 from core import Content, breed_cfg
+from core.progression import BREED_LOCKED_REASON
 from core.types import IllegalAction
-from ui import audio, errors, layout_hub as LH, timing as timing_mod
+from ui import audio, errors, layout_hub as LH, layout_progress as LPr, timing as timing_mod
+from ui.render_progress import tutorial_context
+from ui.tutorial import Tutorial
 from ui.adoption_controller import AdoptionController
 from ui.breed_controller import BreedController, NewsController
 from ui.collection_controller import CollectionController
@@ -97,6 +103,9 @@ class HubController:
         self.prestige_seen: int | None = None
         self.seal: list | None = None             # [nivel, idade] do selo de Prestigio
         self.hud_flash = 0.0                      # realce das vagas depois de comprar uma area
+        self.tutorial = Tutorial(content)
+        self.notices: list[str] = []              # marcos recem-alcancados ainda nao vistos
+        self.stage_from = "cercado"               # para onde o TORNEIO volta
         self.reload()
 
     # ------------------------------------------------------------ save
@@ -133,6 +142,7 @@ class HubController:
         self.load_error = None
         self.prestige_seen = None
         self.shop, self.area_open, self.unlock_fx = None, None, []
+        self.notices = []
         self.col = CollectionController(self.content, save, self.persist)
 
     # ------------------------------------------------------------ consultas
@@ -285,8 +295,21 @@ class HubController:
         return self.col is not None and (self.col.editing or self.col.confirm_donate)
 
     # ------------------------------------------------------------ entrada
+    def notice_open(self) -> bool:
+        """Aviso de marcos na frente (so depois de novidades/adocao)."""
+        return bool(self.notices) and self.mode in ("resultado", "cercado")
+
     def hit(self, pos: tuple[int, int]) -> tuple | None:
         m = self.mode
+        if self.notice_open():
+            return LPr.notice_hit(pos)
+        ctx = tutorial_context(self)
+        if ctx and self.tutorial.current(self):
+            elem = LPr.tutorial_hit(pos, ctx)
+            if elem:
+                return elem
+        if m in ("torneio", "progresso"):
+            return LPr.hit_test(pos, m)
         if m == "run":
             return self.rc.hit(pos) if self.rc else None
         if m == "menu":
@@ -383,7 +406,7 @@ class HubController:
     def _pen_button(self, name: str) -> None:
         if name == "start":
             if self.col.can_start:
-                self.start_run()
+                self.open_stages()
             else:
                 self.col.click(("start",))
         elif name == "colecao":
@@ -400,14 +423,17 @@ class HubController:
         elif name == "loja":
             self.close_ficha()
             self.mode = "loja"
+        elif name == "progresso":
+            self.close_ficha()
+            self.open_progress()
         elif name == "menu":
             self.close_ficha()
             self.mode = "menu"
 
     # ------------------------------------------------------------ audio
     BACK_KINDS = ("back", "result_back", "ficha_close", "confirm_no", "donate_no", "rename_cancel", "shop_back",
-                  "area_close")
-    QUIET_KINDS = ("none", "pen_obj", "row", "scroll", "area_panel")
+                  "area_close", "stage_back", "progress_back", "notice_ok")
+    QUIET_KINDS = ("none", "pen_obj", "row", "scroll", "area_panel", "tut_box")
 
     def _snap(self) -> tuple:
         s = self.save
@@ -461,9 +487,16 @@ class HubController:
             night = self.pen is not None and self.pen.day.dominant in ("entardecer", "noite")
             return "criatorio_noite" if night else "criatorio_dia"
         return {"colecao": "colecao", "loja": "colecao", "criatorio": "breed", "novidades": "breed", "adocao": "adocao",
-                "resultado": "fim_vitoria" if self.result_win else "fim_derrota"}.get(m, "menu")
+                "resultado": "fim_vitoria" if self.result_win else "fim_derrota",
+                "torneio": "colecao", "progresso": "colecao"}.get(m, "menu")
 
     def click(self, elem: tuple | None) -> None:
+        if self.notice_open():
+            self._click_notice(elem)
+            return
+        if elem and elem[0] in ("tut_ok", "tut_skip", "tut_box"):
+            self._click_tutorial(elem[0])
+            return
         if self.mode == "run":
             self._click(elem)
             return
@@ -474,6 +507,54 @@ class HubController:
         self._sound_after(elem, before)
         self._check_prestige()
 
+    def _click_notice(self, elem: tuple | None) -> None:
+        if elem not in (("notice_ok",), ("notice_all",)):
+            return
+        self.notices = []
+        audio.sfx("ui_click")
+        if elem == ("notice_all",):
+            self.enter_pen()
+            self.open_progress()
+
+    def _click_tutorial(self, kind: str) -> None:
+        key = self.tutorial.current(self)
+        if key is None or kind == "tut_box":
+            return
+        if kind == "tut_skip":
+            self.tutorial.skip(self.save)
+        else:
+            self.tutorial.mark(self.save, key)
+        audio.sfx("ui_click")
+        if self.mode != "run":             # na run o save so e gravado ao fim
+            err = self.persist()
+            if err:
+                self.say(f"Não consegui salvar: {err}")
+
+    # ------------------------------------------------------------ torneio e progresso
+    def open_stages(self) -> None:
+        self.stage_from = "colecao" if self.mode == "colecao" else "cercado"
+        self.mode = "torneio"
+
+    def close_stages(self) -> None:
+        if self.stage_from == "colecao":
+            self.mode = "colecao"
+        else:
+            self.enter_pen()
+
+    def open_progress(self) -> None:
+        self.mode = "progresso"
+
+    def buy_hp(self) -> None:
+        try:
+            up = buy_hp_upgrade(self.content, self.save)
+        except IllegalAction as e:
+            self.say(str(e))
+            return
+        audio.sfx("coin")
+        err = self.persist()
+        self.say(f"Não consegui salvar: {err}" if err else f"Vida do Líder agora é {up['hp']} HP.",
+                 "error" if err else "info")
+
     def _click(self, elem: tuple | None) -> None:
         m = self.mode
         if m == "run" and self.rc:
@@ -483,6 +564,19 @@ class HubController:
             self._click_menu(elem)
         elif m == "cercado":
             self._click_pen(elem)
+        elif m == "torneio":
+            if elem == ("stage_back",):
+                self.close_stages()
+            elif elem and elem[0] == "stage":
+                if elem[1] in available_stages(self.content, self.save.progress):
+                    self.start_run(elem[1])
+                else:
+                    self.say("Vença a Estreia para liberar a Liga Regional.")
+        elif m == "progresso":
+            if elem == ("progress_back",):
+                self.enter_pen()
+            elif elem == ("buy_hp",):
+                self.buy_hp()
         elif m == "loja":
             self._click_shop(elem)
         elif m == "colecao":
@@ -490,7 +584,7 @@ class HubController:
             if act == "back":
                 self.enter_pen()
             elif act == "start":
-                self.start_run()
+                self.open_stages()
             elif act == "breed":
                 self.breed_from = "colecao"
                 self.open_breed()
@@ -549,7 +643,7 @@ class HubController:
         if not n or self._trim_warned is self.save:
             return
         self._trim_warned = self.save
-        tricks = len(player_tricks(self.content))
+        tricks = len(player_tricks(self.content, self.save.progress))
         extra = f" mais {tricks} truques" if tricks else ""
         self.col.say(f"O deck agora tem {player_deck_size(self.content)} gatos{extra}. {n} "
                      f"gato{'s saíram' if n != 1 else ' saiu'} do deck, mas continua"
@@ -576,6 +670,10 @@ class HubController:
         return True
 
     def open_breed(self) -> None:
+        if not breed_unlocked(self.content, self.save):
+            self.col.say(BREED_LOCKED_REASON)
+            audio.sfx("ui_denied")
+            return
         self.breed = BreedController(self.content, self.save, self.persist)
         self.mode = "criatorio"
 
@@ -617,10 +715,14 @@ class HubController:
         elif bak_err:
             self.col.say(f"Aviso: backup do save antigo falhou: {bak_err}")
 
-    def start_run(self) -> None:
+    def start_run(self, stage: str | None = None, tutorial: bool | None = None) -> None:
+        """`stage` None = o padrao do core. `tutorial` None = decide pelo que o save ja viu."""
         self.runs_started += 1
         run_seed = self.seed + self.runs_started
-        run = self.col.start_run(Random(run_seed))
+        stages = available_stages(self.content, self.save.progress)
+        stage = stage or stages[-1]
+        first = stage == "estreia" and self.tutorial.begin(self.save, "liga" in stages)
+        run = self.col.start_run(Random(run_seed), stage, first if tutorial is None else tutorial and first)
         self.rc = RunController(self.content, run_seed, ai_delay=self.ai_delay, run=run)
         self.mode = "run"
 
@@ -634,7 +736,14 @@ class HubController:
 
     def _key_escape(self) -> None:
         m = self.mode
-        if m == "menu":
+        if self.notice_open():
+            self.notices = []
+            return
+        if m == "torneio":
+            self.close_stages()
+        elif m == "progresso":
+            self.enter_pen()
+        elif m == "menu":
             self.confirm_new = False
         elif m == "colecao":
             if self.col.editing:
@@ -681,7 +790,7 @@ class HubController:
             return ok
         if self.mode == "cercado":
             col = self.col
-            if not (col.editing or col.confirm_donate or self.ficha or self.area_open):
+            if not (self.notices or col.editing or col.confirm_donate or self.ficha or self.area_open):
                 return False
         self.key_escape()
         return True
@@ -698,7 +807,9 @@ class HubController:
 
     def key_enter(self) -> None:
         m = self.mode
-        if m in ("colecao", "cercado"):
+        if self.notice_open():
+            self.notices = []
+        elif m in ("colecao", "cercado"):
             if self.col.editing:
                 self.col.confirm_rename()
         elif m == "run" and self.rc:
@@ -759,6 +870,8 @@ class HubController:
         except IllegalAction as e:      # ja havia oferta pendente: mantem a antiga
             self.say(str(e))
         err = self.persist()            # UM unico write_save
+        settled = self.summary.settlement.milestones if self.summary else []
+        self.notices = list(settled) + [m for m in aftermath.milestones if m not in settled]
         if err:
             self.say(f"Não consegui salvar: {err}")
         self._check_prestige()
@@ -810,6 +923,7 @@ class HubController:
         self.unsettled = None
         self.summary = self._settle(run, win, nodes)
         if self.unsettled is None and self.summary is not None:
+            self.notices += self.summary.settlement.milestones
             err = self.persist()
             self.say(f"Não consegui salvar: {err}" if err else "Run contabilizada.", "info" if not err else "error")
 

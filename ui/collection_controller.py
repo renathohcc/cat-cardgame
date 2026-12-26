@@ -15,12 +15,12 @@ from typing import Callable
 
 from core import (SaveData, autofill_deck, available_cats, can_donate, cat_stats,
                   donate_cat,
-                  donation_value, get_cat, new_run_from_save, player_deck_size, player_tricks, rename_cat,
+                  donation_value, get_cat, new_run_from_save, breed_unlocked, milestones_status, player_deck_size, player_tricks, rename_cat,
                   save_deck_draft, set_deck)
 from core import Cat, Content, Run, Stats, breed_cfg
 from core.duel import card_from_effect, card_from_special
 from core.types import Card, IllegalAction
-from ui import layout_hub as LH
+from ui import layout_hub as LH, progress_view as PV
 from ui.controller import Toast
 
 SORT_LABEL = {"poder": "PODER", "raca": "RAÇA", "nome": "NOME"}
@@ -202,7 +202,20 @@ class CollectionController:
     def trick_cards(self) -> list[Card]:
         """Cartas fixas que entram no deck da run junto com os gatos (`player_tricks`)."""
         return [(card_from_special if cid in self.content.specials else card_from_effect)(self.content, cid)
-                for cid in player_tricks(self.content)]
+                for cid in player_tricks(self.content, self.save.progress)]
+
+    @property
+    def breed_locked(self) -> bool:
+        return not breed_unlocked(self.content, self.save)
+
+    def locked_tricks(self) -> list[tuple[str, str]]:
+        """[(nome do truque, como liberar)] dos truques que ainda faltam."""
+        out = []
+        cards = {**self.content.effects, **self.content.specials}
+        for m in milestones_status(self.content, self.save):
+            if not m["reached"]:
+                out += [(cards[i]["nome"], PV.trigger_text(m)) for i in m["unlocks"].get("tricks", [])]
+        return out
 
     @property
     def deck_text(self) -> str:
@@ -367,11 +380,11 @@ class CollectionController:
             if err:
                 self.say(f"Não consegui salvar: {err}")
 
-    def start_run(self, rng: Random) -> Run:
+    def start_run(self, rng: Random, stage: str | None = None, tutorial: bool = False) -> Run:
         """Valida o deck (set_deck) e cria a run com ele (new_run_from_save)."""
         set_deck(self.content, self.save, list(self.picked))
         self._persist()
-        return new_run_from_save(self.content, self.save, rng)
+        return new_run_from_save(self.content, self.save, rng, stage=stage, tutorial=tutorial)
 
     # ------------------------------------------------------------ renomear
     def begin_rename(self) -> None:

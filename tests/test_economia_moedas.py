@@ -11,7 +11,7 @@ import pytest
 from core import (adopt, close_run, new_game, new_run_from_save, prestige_info,
                   prestige_level, run_earnings, save_to_dict, update_prestige)
 from core.types import IllegalAction
-from economia_helpers import (build, content as _content, finished_run, min_iv_sum, new_cat,
+from economia_helpers import (veterano, build, content as _content, finished_run, min_iv_sum, new_cat,
                               pending, set_strong_breeds)
 from sim import balanceamento as B
 
@@ -157,7 +157,7 @@ def test_close_run_exige_run_terminada(c, save):
 @pytest.mark.parametrize("seed", range(6))
 def test_runs_reais_da_ia_pagam_exatamente_o_que_venceram(c, seed):
     """Joga a run inteira com a IA e confere o pagamento contra a tabela da regra."""
-    s = new_game(c, Random(seed))
+    s = veterano(c, Random(seed))
     rng = Random(100 + seed)
     run = new_run_from_save(c, s, rng)
     B.jogar_run(c, rng, run)
@@ -169,7 +169,7 @@ def test_runs_reais_da_ia_pagam_exatamente_o_que_venceram(c, seed):
 
 # ------------------------------------------------------------ Prestigio
 def test_prestigio_comeca_em_1(c):
-    s = new_game(c, Random(1))
+    s = veterano(c, Random(1))
     assert s.prestige == 1 and prestige_level(c, s) == 1
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from random import Random
 
 from core import (Cat, SaveData, available_cats, load_content, new_run, new_run_from_save,
-                  player_deck_size)
+                  new_game, player_deck_size)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -35,12 +35,34 @@ def cid(n: int) -> str:
     return f"c-{n:06d}"
 
 
+def liberado(save: SaveData) -> SaveData:
+    """Estreia ja vencida: Liga e breed abertos (E1.9). Os testes de economia, breed e Liga partem
+    daqui; o bloqueio de antes da Estreia tem testes proprios em test_progressao_*.py."""
+    save.progress["estreia_vencida"] = True
+    return save
+
+
+def veterano(c, rng: Random) -> SaveData:
+    """Jogo novo de quem ja venceu a Estreia."""
+    return liberado(new_game(c, rng))
+
+
+V4_PROGRESS = ("estreia_vencida", "hp_level", "milestones", "runs_completed")
+
+
+def sem_progressao(d: dict) -> dict:
+    """Tira de um dict de save os campos de `progress` que so existem na v4."""
+    for k in V4_PROGRESS:
+        d["progress"].pop(k, None)
+    return d
+
+
 def build(c, n: int = 16, breeds_n: int = 1, ivs: tuple[int, int] = (3, 3)) -> SaveData:
     """n adultos: impares = machos, pares = femeas. Deck = os 8 primeiros (rules.player_deck.cats).
     `breeds_n` limita quantas racas distintas aparecem (1 = todos da mesma raca)."""
     breeds = list(c.breeds)[:breeds_n]
     natures = list(c.natures)
-    s = SaveData()
+    s = liberado(SaveData())
     for i in range(1, n + 1):
         s.cats.append(Cat(id=cid(i), breed=breeds[i % len(breeds)],
                           sex="M" if i % 2 else "F", nature=natures[i % len(natures)],

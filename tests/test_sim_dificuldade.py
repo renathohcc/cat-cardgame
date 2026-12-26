@@ -1,6 +1,8 @@
 """Simulador de dificuldade (E1.5b, E1.7a): cada variante em memoria tem de fazer efeito e se desfazer."""
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 import core.duel as D
@@ -23,10 +25,13 @@ def test_regras_trocadas_sao_desfeitas_ao_sair():
 
 
 def test_variante_nao_altera_o_conteudo_carregado():
+    antes = load_content(F.ROOT / "data")
+    base = F.conteudo("base")
+    copia = copy.deepcopy((base.enemies, base.rules, base.manias, base.run))
     F.conteudo("manias3+chefe_iv2+descanso16+deck12+mapa6")
     novo = load_content(F.ROOT / "data")
-    base = F.conteudo("base")
-    assert (base.enemies, base.rules, base.manias, base.run) == (novo.enemies, novo.rules, novo.manias, novo.run)
+    assert (novo.enemies, novo.rules, novo.manias, novo.run) == (antes.enemies, antes.rules, antes.manias, antes.run)
+    assert (base.enemies, base.rules, base.manias, base.run) == copia
 
 
 def test_run_e_deterministica_por_seed():

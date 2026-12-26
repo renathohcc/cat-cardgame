@@ -46,6 +46,7 @@ def hub_no_cercado(save: SaveData | None = None, save_path: Path | None = None) 
     h = new_hub(save_path)
     if save is None:
         h.click(("menu", "new_game"))
+        h.save.progress["estreia_vencida"] = True      # E1.9: Liga e breed abertos
     else:
         h.adopt_save(save)
         h.enter_pen()
@@ -70,6 +71,14 @@ def fill_kennel(content, save: SaveData, with_kittens: int = 0) -> None:
     add_cats(save, kittens=with_kittens)
     add_cats(save, adults=max(0, kennel_slots(content, save) - occupied(save)))
     assert occupied(save) == kennel_slots(content, save)
+
+
+def iniciar_liga(h: HubController) -> None:
+    """E1.9: INICIAR RUN abre a escolha do torneio; estes testes sao da Liga."""
+    h.save.progress["estreia_vencida"] = True
+    h.click(("start",))
+    assert h.mode == "torneio"
+    h.click(("stage", "liga"))
 
 
 def draw_texts(h: HubController, ui: UIState | None = None, frames: int = 1) -> list[str]:

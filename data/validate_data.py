@@ -357,6 +357,66 @@ def check_enemy_manias(docs: dict[str, dict]) -> int:
     return errors
 
 
+def check_progression(docs: dict[str, dict]) -> int:
+    """Ids, cobertura dos pools, marcos, melhorias de HP e mapa da Estreia."""
+    needed = ("progression", "effects", "specials", "collars", "enemies", "rules")
+    if any(n not in docs for n in needed):
+        print("FALHA progression: arquivos ausentes ou inválidos")
+        return 1
+    prog, rules = docs["progression"], docs["rules"]
+    errors = 0
+
+    def fail(msg: str) -> None:
+        nonlocal errors
+        print(f"FALHA progression: {msg}")
+        errors += 1
+
+    pools = {name: {x["id"] for x in docs[name][name]} for name in ("effects", "specials", "collars")}
+    pools["tricks"] = pools["effects"]
+    start = prog["start"]
+    unlocked = {kind: list(start[kind]) for kind in pools}
+    for milestone in prog["milestones"]:
+        for kind, ids in milestone["unlocks"].items():
+            unlocked[kind] += ids
+    for kind, ids in unlocked.items():
+        for card in ids:
+            if card not in pools[kind]:
+                fail(f"{kind}: id '{card}' inexistente")
+        if len(ids) != len(set(ids)):
+            fail(f"{kind}: id liberado mais de uma vez")
+    for kind in ("effects", "specials", "collars"):
+        missing = pools[kind] - set(unlocked[kind])
+        if missing:
+            fail(f"{kind} que nunca são liberados: {sorted(missing)}")
+    milestone_ids = [m["id"] for m in prog["milestones"]]
+    if len(milestone_ids) != len(set(milestone_ids)):
+        fail("ids de marco repetidos")
+    if start["iv_max"] > rules["stats"]["iv_max"] or start["iv_max"] < rules["stats"]["iv_min"]:
+        fail("start.iv_max fora de rules.stats")
+    if start["cats_with_mania"] > rules["meta"]["start_cats"]:
+        fail("start.cats_with_mania > meta.start_cats")
+    upgrades = prog["hp_upgrades"]
+    if [u["level"] for u in upgrades] != list(range(1, len(upgrades) + 1)):
+        fail("níveis de hp_upgrades devem ser 1..N em ordem")
+    hps = [rules["run_hp"]["leader_hp"]] + [u["hp"] for u in upgrades]
+    if any(b <= a for a, b in zip(hps, hps[1:])):
+        fail("HP das melhorias deve crescer a partir de rules.run_hp.leader_hp")
+    mapgen = prog["estreia"]["mapgen"]
+    for name in ("nodes", "links"):
+        if mapgen[f"{name}_min"] > mapgen[f"{name}_max"]:
+            fail(f"estreia.mapgen: {name}_min > {name}_max")
+    enemies = {e["id"] for e in docs["enemies"]["enemies"]}
+    used = {eid for ids in mapgen["enemies"].values() for eid in ids}
+    for eid in used | set(prog["estreia"]["leader_hp"]):
+        if eid not in enemies:
+            fail(f"estreia: inimigo '{eid}' inexistente")
+    if used != set(prog["estreia"]["leader_hp"]):
+        fail("estreia.leader_hp deve cobrir exatamente os inimigos do mapa")
+    if not errors:
+        print("ok progression")
+    return errors
+
+
 def main() -> int:
     errors, docs = check_schemas()
     errors += check_cross_refs(docs)
@@ -364,6 +424,7 @@ def main() -> int:
     errors += check_ui_timing(docs)
     errors += check_shop(docs)
     errors += check_etapa1(docs)
+    errors += check_progression(docs)
     return 1 if errors else 0
 
 

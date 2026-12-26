@@ -47,7 +47,11 @@
   "progress": {
     "leagues_cleared": 0,
     "best_distance": 0,
-    "records": {}
+    "records": {},
+    "estreia_vencida": false,
+    "hp_level": 0,
+    "milestones": [],
+    "runs_completed": 0
   },
   "dex": {
     "breeds_seen": [],

@@ -1,5 +1,5 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "cats": [
     {
       "id": "c-000123",
@@ -21,7 +21,8 @@
         "runs": 3,
         "duels_won": 9,
         "bosses_defeated": 1
-      }
+      },
+      "mania": "carente"
     }
   ],
   "deck": [
@@ -46,7 +47,11 @@
   "progress": {
     "leagues_cleared": 0,
     "best_distance": 0,
-    "records": {}
+    "records": {},
+    "estreia_vencida": false,
+    "hp_level": 0,
+    "milestones": [],
+    "runs_completed": 0
   },
   "dex": {
     "breeds_seen": [],
@@ -64,7 +69,6 @@
         "name": "Bolinha",
         "sex": "F",
         "nature": "bravo",
-        "mania": "carente",
         "iv_atk": 4,
         "iv_hp": 2,
         "stage": "adult",

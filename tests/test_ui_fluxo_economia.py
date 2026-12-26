@@ -29,6 +29,8 @@ def jogar_uma_run(h, seed: int) -> None:
     """Inicia a run pelo botao do cercado, joga com a IA ate o fim e volta ao cercado."""
     assert h.mode == "cercado"
     h.click(("pen_btn", "start"))
+    assert h.mode == "torneio"                     # E1.9: escolha do torneio
+    h.click(("stage", "estreia"))                  # colecao inicial: a Estreia e que da moedas
     assert h.mode == "run"
     autoplay(h.rc, Random(seed))
     h.update(0.0)                                  # o hub percebe o fim da run
@@ -36,6 +38,8 @@ def jogar_uma_run(h, seed: int) -> None:
     to_result(h)
     if h.mode == "resultado":
         h.click(("result_back",))
+    while h.notices:                              # E1.9: aviso de marcos segura o clique
+        h.click(("notice_ok",))
     assert h.mode == "cercado"
 
 
@@ -55,7 +59,7 @@ def test_fluxo_completo_v1_migracao_backup_run_moedas_compra_e_reabrir(c, tmp_pa
     # 2. primeira run: o primeiro save grava v3 e cria o backup do v1
     jogar_uma_run(h, 1)
     assert h.summary.settlement.counted
-    assert versao(p) == 3 and bak.read_bytes() == original and versao(bak) == 1
+    assert versao(p) == 4 and bak.read_bytes() == original and versao(bak) == 1
 
     # 3. mais runs ate juntar o preco da area; o backup nunca muda
     n = 1
@@ -150,7 +154,7 @@ def test_backup_falho_nao_derruba_a_ui_e_o_save_v3_e_gravado(c, tmp_path, monkey
     h.save.coins = area_def(c, 0)["price"]
     buy_area_at_yard(h, area_def(c, 0)["id"])
     assert area_def(c, 0)["id"] in h.save.areas_unlocked          # a compra vale
-    assert versao(p) == 3 and read_save(p, c).coins == 0           # e o save novo foi gravado
+    assert versao(p) == 4 and read_save(p, c).coins == 0           # e o save novo foi gravado
     assert not p.with_name("save.v1.bak").exists()
     draw_texts(h)                                                 # tela segue desenhando
 

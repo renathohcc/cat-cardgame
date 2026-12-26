@@ -22,6 +22,7 @@ PEN_SCENES = ("criatorio_hub", "criatorio_hub_ficha", "criatorio_hub_adocao")
 from ui.scenes_eco import ECON_SCENES, default_hour, make_scene as make_eco_scene   # noqa: E402
 
 ALL_SCENES = HUB_SCENES + BREED_SCENES + PEN_SCENES + ECON_SCENES
+from ui.scenes_prog import PROG_SCENES, make_scene as make_prog_scene   # noqa: E402
 PEN_SIM_SECONDS = 25.0          # tempo simulado antes do screenshot (deterministico por seed)
 
 
@@ -107,7 +108,7 @@ def _pen_scene(hub: HubController, ui: UIState, name: str, seed: int) -> None:
 
 def make(seed: int, name: str, hora: str | None = None) -> tuple[HubController, UIState]:
     """`hora` ("HH:MM") fixa o relogio do cercado; padrao 12:00 (deterministico)."""
-    if name not in ALL_SCENES + NOTICE_SCENES:
+    if name not in ALL_SCENES + NOTICE_SCENES + PROG_SCENES:
         raise SystemExit(f"cena desconhecida: {name} (use: {', '.join(ALL_SCENES)})")
     content = load_game_content()
     hub = HubController(content, None, seed, ai_delay=0.0, clock=fixed_clock(hora or default_hour(name)))
@@ -118,6 +119,10 @@ def make(seed: int, name: str, hora: str | None = None) -> tuple[HubController, 
         return hub, ui
     hub.adopt_save(new_game(content, Random(seed)))
     hub.has_file = True
+    if name in PROG_SCENES:
+        make_prog_scene(hub, ui, name, seed)
+        return hub, ui
+    hub.save.progress["estreia_vencida"] = True     # cenas antigas: Liga, breed e melhorias abertos
     if name in ECON_SCENES:
         make_eco_scene(hub, ui, name, seed)
         return hub, ui

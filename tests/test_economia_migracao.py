@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 
 from core import (SaveData, migrate_save_dict, new_game, read_save, save_from_dict,
                   save_to_dict, write_save)
-from economia_helpers import ROOT, SAVE_SCHEMA, build, content as _content
+from economia_helpers import V4_PROGRESS, ROOT, SAVE_SCHEMA, build, content as _content
 
 REAL = ROOT / "saves" / "save.json"
 VALIDATOR = Draft202012Validator(SAVE_SCHEMA)
@@ -66,13 +66,19 @@ def test_migrar_v1_sintetico_gera_save_v3_que_valida_no_schema(c, v1):
     save = save_from_dict(v1, c)
     assert save.migrated_from == 1
     assert list(VALIDATOR.iter_errors(save_to_dict(save))) == []
-    assert save_to_dict(save)["schema_version"] == 3
+    assert save_to_dict(save)["schema_version"] == 4
 
 
 def test_migrar_v1_preserva_todos_os_campos_antigos(c, v1):
     out = save_to_dict(save_from_dict(copy.deepcopy(v1), c))
-    for k in ("coins", "next_cat_id", "pity", "progress", "dex", "items", "settings"):
+    for k in ("coins", "next_cat_id", "pity", "dex", "items", "settings"):
         assert out[k] == v1[k], k
+    assert {k: out["progress"][k] for k in v1["progress"]} == v1["progress"]
+    # v4: quem ja jogou comeca com a Estreia vencida, sem melhorias e com os marcos que o save prova
+    assert {k: out["progress"][k] for k in V4_PROGRESS} == {
+        "estreia_vencida": True, "hp_level": 0, "milestones": out["progress"]["milestones"],
+        "runs_completed": 0}
+    assert sorted(out["progress"]["milestones"]) == ["camada-5", "vencer-estreia"]
     assert out["deck"] == v1["deck"][:8]  # deck passa a 8; a colecao nao muda (abaixo)
     assert len(out["cats"]) == len(v1["cats"])
     for novo, velho in zip(out["cats"], v1["cats"]):
@@ -113,7 +119,7 @@ def test_migrate_save_dict_nao_altera_o_dicionario_de_entrada(c, v1):
     antes = copy.deepcopy(v1)
     out = migrate_save_dict(v1, c)
     assert v1 == antes
-    assert out["schema_version"] == 3 and out is not v1
+    assert out["schema_version"] == 4 and out is not v1
 
 
 def test_migrate_save_dict_sem_content_deixa_estoque_de_racao_vazio(v1):
@@ -125,7 +131,7 @@ def test_save_v3_relido_nao_marca_migrated_from(c, v1, tmp_path):
     write_save(save_from_dict(v1, c), p)
     lido = read_save(p, c)
     assert lido.migrated_from is None
-    assert json.loads(p.read_text("utf-8"))["schema_version"] == 3
+    assert json.loads(p.read_text("utf-8"))["schema_version"] == 4
 
 
 def test_migrar_ida_e_volta_e_idempotente(c, v1):
@@ -251,5 +257,5 @@ def test_protocolo_do_backup_bak_antes_de_regravar_v3(c, v1, tmp_path):
     write_save(save, p)
     assert bak.read_bytes() == bruto
     assert json.loads(bak.read_text("utf-8"))["schema_version"] == 1
-    assert json.loads(p.read_text("utf-8"))["schema_version"] == 3
+    assert json.loads(p.read_text("utf-8"))["schema_version"] == 4
     assert read_save(p, c).migrated_from is None

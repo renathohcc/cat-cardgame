@@ -18,7 +18,7 @@ from core import (Cat, Run, SaveData, advance_after_run, create_adoption, migrat
                   new_game, new_run_from_save, read_save, roll_cat, roll_mania, save_from_dict,
                   save_to_dict, write_save)
 from core.duel import enemy_deck_spec
-from economia_helpers import ROOT, SAVE_SCHEMA, build, cid, content as _content
+from economia_helpers import ROOT, SAVE_SCHEMA, build, cid, content as _content, sem_progressao
 
 VALIDATOR = Draft202012Validator(SAVE_SCHEMA)
 REAL = ROOT / "saves" / "save.json"
@@ -46,8 +46,12 @@ def test_roll_mania_e_deterministico_por_seed(c):
     assert [roll_mania(c, Random(3)) for _ in range(5)] == [roll_mania(c, Random(3))] * 5
 
 
-def test_jogo_novo_todos_os_gatos_tem_mania(c):
-    assert all(g.mania in c.manias for s in range(20) for g in new_game(c, Random(s)).cats)
+def test_jogo_novo_tem_exatamente_4_gatos_com_mania(c):
+    """E1.9: a mania no comeco e a excecao (4 dos 12)."""
+    for s in range(20):
+        manias = [g.mania for g in new_game(c, Random(s)).cats]
+        assert sum(m is not None for m in manias) == 4 and len(manias) == 12
+        assert all(m in c.manias for m in manias if m is not None)
 
 
 def test_adocao_todos_os_gatos_ofertados_tem_mania(c):
@@ -136,20 +140,40 @@ def test_save_v3_grava_a_mania_e_valida_no_schema(c, tmp_path):
     p = tmp_path / "save.json"
     write_save(s, p)
     d = json.loads(p.read_text("utf-8"))
-    assert d["schema_version"] == 3 and list(VALIDATOR.iter_errors(d)) == []
+    assert d["schema_version"] == 4 and list(VALIDATOR.iter_errors(d)) == []
     lido = read_save(p, c)
     assert [g.mania for g in lido.cats] == [g.mania for g in s.cats]
     assert lido.migrated_from is None
 
 
-@pytest.mark.parametrize("valor", [None, "mania-fantasma", "", 3],
-                         ids=["ausente", "inexistente", "vazia", "numero"])
+@pytest.mark.parametrize("valor", ["mania-fantasma", "", 3],
+                         ids=["inexistente", "vazia", "numero"])
 def test_save_v3_sem_mania_valida_e_recusado(c, valor):
     d = save_to_dict(new_game(c, Random(6)))
-    if valor is None:
-        del d["cats"][0]["mania"]
-    else:
-        d["cats"][0]["mania"] = valor
+    d["cats"][0]["mania"] = valor
+    with pytest.raises(ValueError):
+        save_from_dict(d, c)
+
+
+def test_gato_sem_mania_e_valido_no_save_mas_nao_na_oferta_de_adocao(c):
+    s = new_game(c, Random(6))
+    d = save_to_dict(s)
+    d["cats"][0].pop("mania", None)
+    assert save_from_dict(copy.deepcopy(d), c).cats[0].mania is None
+    assert list(VALIDATOR.iter_errors(d)) == []
+    d["pending_adoption"] = {"cats": [dict(d["cats"][0], id=cid(40))], "result": "vitoria",
+                             "nodes_cleared": 4}
+    d["next_cat_id"] = 41
+    assert list(VALIDATOR.iter_errors(d))          # o schema v4 exige mania na oferta
+
+
+def test_oferta_de_adocao_sem_mania_e_recusada_pelo_core(c):
+    s = new_game(c, Random(6))
+    d = save_to_dict(s)
+    oferta = dict(d["cats"][0], id=cid(40))
+    oferta.pop("mania", None)
+    d["pending_adoption"] = {"cats": [oferta], "result": "vitoria", "nodes_cleared": 4}
+    d["next_cat_id"] = 41
     with pytest.raises(ValueError):
         save_from_dict(d, c)
 
@@ -162,7 +186,7 @@ def _v2(c, n: int = 16, choice=("atk", "mother")) -> dict:
     s.rations = {r["id"]: 1 for r in c.shop["rations"]}
     s.breeding = [{"male": cid(1), "female": cid(2), "runs_left": 1, "ration": None,
                    "ration_choice": None}]
-    d = save_to_dict(s)
+    d = sem_progressao(save_to_dict(s))
     d["schema_version"] = 2
     for g in d["cats"]:
         del g["mania"]
@@ -175,7 +199,7 @@ def _v2(c, n: int = 16, choice=("atk", "mother")) -> dict:
 def test_migrar_v2_gera_v3_valido_com_mania_em_todos_os_gatos(c):
     s = save_from_dict(_v2(c), c)
     d = save_to_dict(s)
-    assert s.migrated_from == 2 and d["schema_version"] == 3
+    assert s.migrated_from == 2 and d["schema_version"] == 4
     assert list(VALIDATOR.iter_errors(d)) == []
     assert all(g.mania in c.manias for g in s.cats)
 
@@ -184,8 +208,9 @@ def test_migrar_v2_preserva_tudo_o_que_ja_existia(c):
     antigo = _v2(c)
     novo = save_to_dict(save_from_dict(copy.deepcopy(antigo), c))
     for k, v in antigo.items():
-        if k not in ("schema_version", "cats", "breeding", "deck"):
+        if k not in ("schema_version", "cats", "breeding", "deck", "progress"):
             assert novo[k] == v, k
+    assert {k: novo["progress"][k] for k in antigo["progress"]} == antigo["progress"]
     assert novo["deck"] == antigo["deck"][:8]
     for g, velho in zip(novo["cats"], antigo["cats"]):
         assert {k: g[k] for k in velho} == velho

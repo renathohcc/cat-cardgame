@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pygame
 
-from ui import text as T
+from ui import progress_view as PV, render_progress, text as T
 from ui import font, layout_hub as LH, mania as M, sprites, timing as timing_mod, widgets as Wd
 from ui.adoption_controller import AdoptionController
 from ui.collection_controller import CollectionController
@@ -232,7 +232,10 @@ def draw_collection(surf: pygame.Surface, col: CollectionController, ui: UIState
     button(surf, b["clear"], "LIMPAR", m, base=(110, 50, 60))
     button(surf, b["start"], "INICIAR RUN", m, enabled=col.can_start, scale=2)
     button(surf, b["back"], "VOLTAR (ESC)", m, base=C["card"])
-    button(surf, b["breed"], "BREED", m, base=(104, 76, 132))
+    button(surf, b["breed"], "BREED TRANCADO" if col.breed_locked else "BREED", m, base=(104, 76, 132),
+           enabled=not col.breed_locked)
+    if col.breed_locked:
+        font.draw_box(surf, PV.BREED_HINT, W - 12, 522, C["warn"], 320, align="right")
     text_fit(surf, col.hint(), LH.LIST_X + 4, 498, C["dim"], LH.ROW_W, "left")
     trick = draw_tricks(surf, col, m)
     if not (col.editing or col.confirm_donate):
@@ -242,7 +245,10 @@ def draw_collection(surf: pygame.Surface, col: CollectionController, ui: UIState
             hover.append((detail_mania, sel.mania))
         mania_hover(surf, col.content, hover, ui.mouse)
         if trick:
-            draw_trick_tip(surf, *trick)
+            if isinstance(trick[0], tuple):
+                draw_locked_tip(surf, *trick[0], trick[1])
+            else:
+                draw_trick_tip(surf, *trick)
     if col.editing:
         draw_rename(surf, col, ui)
     if col.confirm_donate:
@@ -261,6 +267,13 @@ def draw_tricks(surf: pygame.Surface, col: CollectionController, mouse):
         text_fit(surf, card.name, r.centerx, r.centery - font.CAP_H // 2, C["text"], r.w - 8, "center")
         if hot:
             hover = (card, r)
+    for k, (name, how) in enumerate(col.locked_tricks()):
+        r = LH.trick_rect(len(col.trick_cards()) + k)
+        pygame.draw.rect(surf, C["slot"], r, border_radius=5)
+        pygame.draw.rect(surf, C["panel_edge"], r, 1, border_radius=5)
+        text_fit(surf, "TRUQUE TRANCADO", r.centerx, r.centery - font.CAP_H // 2, C["dim"], r.w - 8, "center")
+        if r.collidepoint(mouse):
+            hover = ((name, how), r)
     return hover
 
 
@@ -276,6 +289,16 @@ def draw_trick_tip(surf: pygame.Surface, card, anchor: pygame.Rect) -> None:
     font.draw(surf, card.name, r.x + 12, r.y + 10, C["effect"], 1)
     for k, ln in enumerate(lines):
         font.draw(surf, ln, r.x + 12, r.y + 28 + 16 * k, C["text"])
+
+
+def draw_locked_tip(surf: pygame.Surface, name: str, how: str, anchor: pygame.Rect) -> None:
+    r = pygame.Rect(0, 0, 320, 56)
+    r.midbottom = (anchor.centerx, anchor.y - 6)
+    r.left = max(6, r.left)
+    pygame.draw.rect(surf, (16, 18, 30), r, border_radius=6)
+    pygame.draw.rect(surf, C["panel_edge"], r, 2, border_radius=6)
+    font.draw_box(surf, name, r.x + 12, r.y + 10, C["dim"], r.w - 24)
+    font.draw_box(surf, f"Libera: {how}", r.x + 12, r.y + 32, C["warn"], r.w - 24)
 
 
 def draw_scrollbar(surf: pygame.Surface, col: CollectionController, ui: UIState) -> None:
@@ -480,9 +503,13 @@ def draw_hub_frame(surf: pygame.Surface, hub: HubController, ui: UIState) -> Non
     """Quadro 960x540 nativo de qualquer tela do hub (ou da run, que e delegada)."""
     if hub.mode == "run" and hub.rc is not None:
         draw_run_frame(surf, hub.rc, ui)
+        render_progress.draw_tutorial(surf, hub, ui)
         return
     Wd.fill_background(surf)
     _draw_mode(surf, hub, ui)
+    render_progress.draw_tutorial(surf, hub, ui)
+    if hub.notice_open():
+        render_progress.draw_notice(surf, hub, ui)
     if hub.seal is not None:
         from ui import render_eco
         render_eco.draw_seal(surf, hub.seal[0], hub.seal[1])
@@ -507,5 +534,9 @@ def _draw_mode(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
     elif hub.mode == "loja":
         from ui import render_eco
         render_eco.draw_shop(surf, hub.shop, ui)
+    elif hub.mode == "torneio":
+        render_progress.draw_stages(surf, hub, ui)
+    elif hub.mode == "progresso":
+        render_progress.draw_progress(surf, hub, ui)
     else:
         draw_result(surf, hub, ui)

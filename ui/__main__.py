@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
         os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-        from ui.scenes_hub import ALL_SCENES, NOTICE_SCENES
+        from ui.scenes_hub import ALL_SCENES, NOTICE_SCENES, PROG_SCENES
         from ui.scenes_pausa import SCENES as PAUSE_SCENES
         from ui.scenes_run import RUN_SCENES
         if args.cena in PAUSE_SCENES:
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
             pause_shot(args.screenshot, seed, args.cena)
             print(f"salvo: {args.screenshot} (seed {seed}, cena {args.cena})")
             return 0
-        if args.cena in ALL_SCENES + NOTICE_SCENES:
+        if args.cena in ALL_SCENES + NOTICE_SCENES + PROG_SCENES:
             from ui.app_hub import screenshot as hub_shot
             hub_shot(args.screenshot, seed, args.cena, args.hora)
             print(f"salvo: {args.screenshot} (seed {seed}, cena {args.cena})")

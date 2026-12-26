@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 from core import (adopt, can_start_breed, advance_after_run, can_adopt, close_run, create_adoption, donate_offer,
                   get_cat, new_game, new_run_from_save, read_save, save_to_dict, start_breed,
                   write_save, available_cats, set_deck)
-from economia_helpers import SAVE_SCHEMA, build, cid, content as _content, finished_run
+from economia_helpers import veterano, SAVE_SCHEMA, build, cid, content as _content, finished_run
 from sim import balanceamento as B
 
 M, F = cid(1), cid(2)
@@ -37,13 +37,13 @@ def nasce(c, save, seed=3):
 
 # ------------------------------------------------------------ geracao e pais
 def test_jogo_novo_comeca_todo_mundo_na_geracao_1_sem_pais(c):
-    s = new_game(c, Random(1))
+    s = veterano(c, Random(1))
     assert all(x.generation == 1 and x.parents == [] for x in s.cats)
     assert all(x.history == {"runs": 0, "duels_won": 0, "bosses_defeated": 0} for x in s.cats)
 
 
 def test_gato_adotado_e_geracao_1_sem_pais(c, save):
-    s = new_game(c, Random(2))
+    s = veterano(c, Random(2))
     create_adoption(c, s, Random(2), "vitoria", 4)
     for g in list(s.pending_adoption["cats"]):
         adopted = adopt(c, s, g.id)
@@ -161,7 +161,7 @@ def test_historico_e_lifetime_persistem_no_arquivo(c, save, tmp_path):
 
 @pytest.mark.parametrize("seed", range(4))
 def test_run_real_da_ia_credita_exatamente_os_duelos_que_venceu(c, seed):
-    s = new_game(c, Random(seed))
+    s = veterano(c, Random(seed))
     rng = Random(50 + seed)
     run = new_run_from_save(c, s, rng)
     B.jogar_run(c, rng, run)
@@ -184,7 +184,7 @@ def fechar(c, s, run, rng, caminho):
 
 
 def test_fluxo_de_fim_de_run_deixa_um_unico_arquivo_coerente(c, tmp_path):
-    s = new_game(c, Random(7))
+    s = veterano(c, Random(7))
     s.breeding = []
     extra = build(c, 16)
     s.cats, s.deck, s.next_cat_id = extra.cats, extra.deck, 17
@@ -236,7 +236,7 @@ def test_pais_em_breed_nao_recebem_historico_da_run_que_nao_jogaram(c, save):
 def carreira(c, seed: int, n_runs: int = 6) -> dict:
     """n runs com IA e o fluxo completo (breed, adocao com gatil cheio doando o novo)."""
     rng = Random(seed)
-    s = new_game(c, rng)
+    s = veterano(c, rng)
     for _ in range(n_runs):
         if not s.breeding:
             m = next((x for x in available_cats(s) if x.sex == "M"), None)
@@ -267,9 +267,9 @@ def test_seeds_diferentes_geram_saves_diferentes(c):
     assert carreira(c, 21) != carreira(c, 22)
 
 
-def test_carreira_mantem_os_invariantes_do_save_v3(c):
+def test_carreira_mantem_os_invariantes_do_save_v4(c):
     d = carreira(c, 5, n_runs=8)
-    assert d["schema_version"] == 3
+    assert d["schema_version"] == 4
     ids = [x["id"] for x in d["cats"]]
     assert len(ids) == len(set(ids))
     assert d["lifetime"]["runs_completed"] <= 8

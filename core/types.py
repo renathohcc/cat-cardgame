@@ -49,6 +49,7 @@ class Content:
     shop: dict[str, Any] = field(default_factory=dict)   # data/shop.json ({} = sem loja)
     manias: dict[str, dict[str, Any]] = field(default_factory=dict)   # data/manias.json
     collars: dict[str, dict[str, Any]] = field(default_factory=dict)  # data/collars.json
+    progression: dict[str, Any] | None = None   # data/progression.json (None = tudo liberado)
 
 
 # ---------------------------------------------------------------- duelo
@@ -97,6 +98,7 @@ class DeckSpec:
     rule: dict[str, Any] | None = None  # regra_propria do chefe
     leader_hp_max: int | None = None    # None = igual ao HP inicial do Lider
     collars: tuple[str, ...] = ()       # coleiras da run (data/collars.json)
+    mania_in_hand: bool = False         # tutorial: mao inicial com um gato com mania
 
 
 @dataclass

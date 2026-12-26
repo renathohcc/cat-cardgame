@@ -24,6 +24,7 @@ import ui.hub_controller as hub_mod
 from core import (create_adoption, donation_value, has_pending_adoption, new_game, read_save,
                   write_save)
 from ui import layout_hub as LH
+from ui_eco_helpers import iniciar_liga
 from ui.controller import load_game_content
 from ui.hub_controller import HubController
 from ui.render import UIState
@@ -163,7 +164,7 @@ def test_abandono_real_chama_create_adoption_com_abandono(content, tmp_path, mon
     h = HubController(content, tmp_path / "save.json", SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
     _col(h)
-    h.click(("start",))
+    iniciar_liga(h)
     chamadas = espiar(monkeypatch)
     h.key_escape()
     h.click(("quit_yes",))
@@ -175,7 +176,7 @@ def test_oferta_com_zero_gatos_mostra_aviso_e_volta_a_colecao(content, tmp_path)
     h = HubController(content, tmp_path / "save.json", SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
     _col(h)
-    h.click(("start",))
+    iniciar_liga(h)
     h.key_escape()
     h.click(("quit_yes",))                    # 0 nos vencidos: sem gatos
     assert h.mode == "resultado"

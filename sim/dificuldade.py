@@ -54,6 +54,7 @@ from sim.run import wilson, with_iv  # noqa: E402
 CHEFE, ELITE = "madame-fifi-pelucia", "berenice-da-matilha"
 TONHO, IRMAOS = "tonho-sem-sorte", "irmaos-pimenta"
 DORM_ATK, SETE_PERDA = 3, 2
+TRUQUES_ETAPA1 = ("arranhao-certeiro", "lambida-curativa", "rugido-de-guerra", "petisco-surpresa")
 
 
 # ------------------------------------------------------------------ alavancas (dados)
@@ -251,9 +252,20 @@ def _copia(c: Content) -> Content:
                    manias=copy.deepcopy(c.manias), run=copy.deepcopy(c.run))
 
 
+def congelar_base(c: Content) -> None:
+    """A "base" deste simulador e o jogo da etapa 1 (pacote C), anterior a progressao (E1.9): HP do
+    Lider 40 e descanso 16, Lideres 12/12/18/25, chefe IVs -2, 4 truques e nada bloqueado. Assim as
+    medicoes historicas continuam reproduziveis; a progressao e medida em `sim.progressao`."""
+    _varios(_hp_run(40), _descanso(16), _lider(TONHO, 12), _lider(IRMAOS, 12), _lider(ELITE, 18),
+            _lider(CHEFE, 25), _iv_chefe(2))(c)
+    c.rules["player_deck"] = {"cats": 8, "tricks": list(TRUQUES_ETAPA1)}
+    object.__setattr__(c, "progression", None)
+
+
 @lru_cache(maxsize=None)
 def conteudo(var: str) -> Content:
     c = _copia(load_content(ROOT / "data"))
+    congelar_base(c)
     for nome in partes(var):
         OPS[nome][1](c)
     return c

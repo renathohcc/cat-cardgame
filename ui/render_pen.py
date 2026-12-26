@@ -9,8 +9,8 @@ import math
 
 import pygame
 
-from core import kennel_slots, occupied, prestige_info
-from ui import font, layout_pen as LP, lock_art, timing as timing_mod, pen_sprites, render_eco, render_lock, widgets as Wd
+from core import default_stage, kennel_slots, occupied, prestige_info, run_hp
+from ui import progress_view as PV, font, layout_pen as LP, lock_art, timing as timing_mod, pen_sprites, render_eco, render_lock, widgets as Wd
 from ui.daycycle import DayState, day_state
 from ui.hub_controller import HubController
 from ui.pen_controller import Heart, PenCat
@@ -289,15 +289,16 @@ def draw_side(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
         vagas_c = mix_c(vagas_c, WHITE, min(1.0, hub.hud_flash / max(0.01, timing_mod.current().economy.hud_flash)))
     rows = (("MOEDAS", str(save.coins), C["warn"]), ("VAGAS", f"{occ}/{slots}", vagas_c),
             ("DECK", f"{col.deck_count}/{col.deck_size}", C["good"] if full else C["warn"]),
+            ("VIDA NA RUN", f"{run_hp(hub.content, save.progress, default_stage(hub.content, save.progress))} HP", C["hp"]),
             ("NO CERCADO", str(shown), C["dim"]))
     for i, (lab, val, colr) in enumerate(rows):
-        y = sr.y + i * 20
+        y = sr.y + i * 16
         font.draw(surf, lab, sr.x, y, C["dim"], 1)
         if lab == "MOEDAS":
             render_eco.coins_text(surf, sr.right, y, save.coins, align="right")
         else:
             font.draw(surf, val, sr.right, y, colr, 1, "right")
-        pygame.draw.line(surf, C["slot_edge"], (sr.x, y + 15), (sr.right, y + 15))
+        pygame.draw.line(surf, C["slot_edge"], (sr.x, y + 13), (sr.right, y + 13))
     pinfo = prestige_info(hub.content, save)
     render_eco.prestige_bar(surf, LP.prestige_rect(geo), pinfo.level, pinfo)
     quiet = hub._modal_open()
@@ -310,11 +311,16 @@ def draw_side(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
         glow = pulse(ui.t, 5.0)
         pygame.draw.rect(surf, mix_c(C["warn"], WHITE, glow), r.inflate(8, 8), 3, border_radius=9)
         button(surf, r, "ADOÇÃO!", m, base=(150, 108, 24), scale=2)
-    button(surf, b("breed"), "BREED", m, base=(104, 76, 132))
+    locked = col.breed_locked
+    button(surf, b("breed"), "BREED TRANCADO" if locked else "BREED", m, base=(104, 76, 132),
+           enabled=not locked)
     button(surf, b("loja"), "LOJA", m, base=(120, 86, 28))
+    button(surf, b("progresso"), "PROGRESSO", m, base=(46, 100, 120))
     button(surf, b("menu"), "MENU", m, base=C["card"])
     hint = ("Deck pronto: INICIAR RUN." if full
             else f"Faltam {col.deck_size - col.deck_count} gato(s) no deck. Veja a COLEÇÃO.")
+    if locked and full:
+        hint = "Breed e vida: vença a Estreia."
     hr = LP.hint_rect(geo)
     Wd.wrap_lines(surf, hint, hr.x, hr.y, hr.w, C["dim"], 1, 3, 13)
 

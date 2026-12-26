@@ -41,6 +41,7 @@ def build(content, n: int = 16) -> SaveData:
     Casal padrao: c-000001 (M) e c-000002 (F), ambos no deck."""
     breeds, natures = list(content.breeds), list(content.natures)
     s = SaveData()
+    s.progress["estreia_vencida"] = True      # E1.9: breed so abre depois da Estreia
     for i in range(1, n + 1):
         s.cats.append(Cat(id=cid(i), breed=breeds[i % len(breeds)], sex="M" if i % 2 else "F",
                           nature=natures[i % len(natures)], iv_atk=3, iv_hp=3,
@@ -796,6 +797,7 @@ def test_simulacao_de_50_runs_com_adocao_e_breed_mantem_invariantes(content):
     s = SaveData()
     from core import new_game
     s = new_game(content, rng)
+    s.progress["estreia_vencida"] = True
     nascidos = crescidos = 0
     for run in range(50):
         _invariantes(content, s)

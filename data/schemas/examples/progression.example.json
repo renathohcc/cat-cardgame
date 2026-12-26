@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "start": {
+    "iv_max": 2,
+    "cats_with_mania": 4,
+    "tricks": [
+      "arranhao-certeiro",
+      "lambida-curativa"
+    ],
+    "effects": [
+      "arranhao-certeiro",
+      "lambida-curativa",
+      "soneca-no-sol",
+      "farejar-a-despensa"
+    ],
+    "specials": [
+      "sombra-miuda",
+      "velha-dos-novelos",
+      "soneca-ancestral",
+      "guardiao-bigodudo"
+    ],
+    "collars": [
+      "tachinhas",
+      "lacinho",
+      "antipulgas"
+    ]
+  },
+  "estreia": {
+    "mapgen": {
+      "layers": 3,
+      "nodes_min": 1,
+      "nodes_max": 1,
+      "links_min": 1,
+      "links_max": 1,
+      "elite_min": 0,
+      "elite_max": 0,
+      "elite_from_layer": 1,
+      "node_weights": {
+        "batalha": 4,
+        "descanso": 1
+      },
+      "enemies": {
+        "batalha": [
+          "tonho-sem-sorte"
+        ],
+        "elite": [],
+        "chefe": [
+          "irmaos-pimenta"
+        ]
+      },
+      "rest_options": [
+        "curar",
+        "remover",
+        "draft"
+      ],
+      "elite_drafts": 0,
+      "elite_collar_options": 0,
+      "draft_skip": true
+    },
+    "leader_hp": {
+      "tonho-sem-sorte": 10,
+      "irmaos-pimenta": 10
+    }
+  },
+  "hp_upgrades": [
+    {
+      "level": 1,
+      "hp": 28,
+      "price": 6
+    },
+    {
+      "level": 2,
+      "hp": 32,
+      "price": 10
+    },
+    {
+      "level": 3,
+      "hp": 36,
+      "price": 15
+    },
+    {
+      "level": 4,
+      "hp": 40,
+      "price": 20
+    },
+    {
+      "level": 5,
+      "hp": 44,
+      "price": 25
+    }
+  ],
+  "milestones": [
+    {
+      "id": "vencer-estreia",
+      "nome": "Rei do Beco",
+      "trigger": {
+        "type": "win_estreia"
+      },
+      "unlocks": {}
+    },
+    {
+      "id": "primeira-elite",
+      "nome": "Elite no Papo",
+      "trigger": {
+        "type": "win_elite"
+      },
+      "unlocks": {
+        "collars": [
+          "peitoral"
+        ],
+        "specials": [
+          "trovao-amarelo",
+          "pelo-de-aco"
+        ]
+      }
+    },
+    {
+      "id": "camada-5",
+      "nome": "Meio Caminho Miado",
+      "trigger": {
+        "type": "reach_layer",
+        "value": 5
+      },
+      "unlocks": {
+        "tricks": [
+          "rugido-de-guerra"
+        ],
+        "effects": [
+          "rugido-de-guerra",
+          "cochilo-revigorante"
+        ]
+      }
+    },
+    {
+      "id": "primeira-ninhada",
+      "nome": "Primeira Ninhada",
+      "trigger": {
+        "type": "first_litter"
+      },
+      "unlocks": {
+        "collars": [
+          "guizo"
+        ]
+      }
+    },
+    {
+      "id": "chegar-a-chefe",
+      "nome": "Na Porta da Madame",
+      "trigger": {
+        "type": "reach_boss"
+      },
+      "unlocks": {
+        "tricks": [
+          "petisco-surpresa"
+        ],
+        "collars": [
+          "plaquinha-de-prata"
+        ],
+        "effects": [
+          "petisco-surpresa",
+          "bote-no-lider"
+        ]
+      }
+    },
+    {
+      "id": "seis-runs",
+      "nome": "Criador Teimoso",
+      "trigger": {
+        "type": "runs_completed",
+        "value": 6
+      },
+      "unlocks": {
+        "collars": [
+          "cone-da-vergonha",
+          "coleira-neon"
+        ],
+        "specials": [
+          "mestre-das-garras",
+          "gata-das-brasas"
+        ]
+      }
+    }
+  ],
+  "tutorial": {
+    "duelo_1": {
+      "energia": "Cada gato custa energia. Ela volta todo turno, e um pouco maior.",
+      "jogar_gato": "Escolha um gato e um espaço vazio. Ele se ajeita antes de atacar.",
+      "atacar": "Ataque um gato rival ou o Líder. Quem tem Provocar vem primeiro!"
+    },
+    "duelo_2": {
+      "vizinhanca": "Quem senta do lado é vizinho. Muito gato liga para isso.",
+      "manias": "Alguns gatos têm mania. Leia a dele e escolha bem o lugar."
+    },
+    "mapa": "Escolha o caminho. A última parada é a final do torneio.",
+    "draft": "Pegue um reforço para esta run. Ele só fica até ela acabar.",
+    "adocao": "Tem gato querendo um lar! Escolha quem vai para casa com você.",
+    "breed": "Junte um casal e espere umas runs. Os filhotes puxam aos pais."
+  }
+}

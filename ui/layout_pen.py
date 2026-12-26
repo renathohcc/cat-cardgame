@@ -6,7 +6,7 @@ import pygame
 from ui import layout_hub as LH
 from ui.pen_geometry import PenGeometry
 
-BUTTONS = ("start", "colecao", "adocao", "breed", "loja", "menu")      # ordem do painel
+BUTTONS = ("start", "colecao", "adocao", "breed", "loja", "progresso", "menu")      # ordem do painel
 
 
 def panel_rect(geo: PenGeometry | None = None) -> pygame.Rect:
@@ -20,8 +20,12 @@ def area_rect(geo: PenGeometry | None = None) -> pygame.Rect:
 def button_rect(name: str, geo: PenGeometry | None = None) -> pygame.Rect:
     p = panel_rect(geo)
     x, w = p.x + 12, p.w - 24
-    ys = {"start": 212, "colecao": 256, "adocao": 292, "breed": 328, "loja": 364, "menu": p.h - 56}
-    hs = {"start": 40, "colecao": 32, "adocao": 32, "breed": 32, "loja": 32, "menu": 40}
+    ys = {"start": 212, "colecao": 256, "adocao": 292, "breed": 328, "loja": 364, "progresso": 364,
+          "menu": p.h - 56}
+    hs = {"start": 40, "colecao": 32, "adocao": 32, "breed": 32, "loja": 32, "progresso": 32, "menu": 40}
+    if name in ("loja", "progresso"):              # lado a lado na mesma linha
+        half = (w - 6) // 2
+        x, w = (x, half - 24) if name == "loja" else (x + half - 18, w - half + 18)
     return pygame.Rect(x, p.y + ys[name], w, hs[name])
 
 
@@ -37,7 +41,7 @@ def prestige_rect(geo: PenGeometry | None = None) -> pygame.Rect:
 
 def hint_rect(geo: PenGeometry | None = None) -> pygame.Rect:
     p = panel_rect(geo)
-    return pygame.Rect(p.x + 12, p.y + 398, p.w - 24, 50)
+    return pygame.Rect(p.x + 12, p.y + 402, p.w - 24, 48)
 
 
 FICHA_W, FICHA_H = 286, 332

@@ -9,8 +9,10 @@ from typing import Any
 from core.cats import roll_cat
 from core.collars import ANTIPULGAS, PLAQUINHA_DE_PRATA, collar_params
 from core.content import player_deck_size, player_tricks
+from core.progression import (ESTREIA, LIGA, available_stages, default_stage, run_hp,
+                              unlocked)
 from core.mapgen import fixed_map, generate_map
-from core.duel import card_from_effect, card_from_special, new_duel_vs_enemy
+from core.duel import card_from_effect, card_from_special, enemy_deck_spec, new_duel
 from core.types import (Cat, CollarTriggered, Content, DeckSpec, Duel, Event, IllegalAction,
                         LeaderHealed, LeaderMaxChanged)
 
@@ -49,14 +51,23 @@ def draft_pool(content: Content) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
-def node_reward(content: Content, tipo: str) -> dict[str, Any]:
+def _stage_mapgen(content: Content, stage: str) -> dict[str, Any]:
+    gen = _run_cfg(content).get("mapgen") or {}
+    if stage == ESTREIA and content.progression:
+        return {**gen, **content.progression["estreia"]["mapgen"]}
+    return gen
+
+
+def node_reward(content: Content, tipo: str, stage: str = LIGA) -> dict[str, Any]:
     """O que um no do tipo `tipo` da: moedas, drafts, opcoes de coleira (0 = nenhuma)
-    e opcoes de descanso."""
+    e opcoes de descanso. Na Estreia a final paga como uma batalha."""
     cfg = _run_cfg(content)
-    gen = cfg.get("mapgen") or {}
+    gen = _stage_mapgen(content, stage)
     eco = content.rules.get("economy", {}) or {}
     key = {"batalha": "coins_battle_node", "elite": "coins_elite_node",
            "chefe": "coins_boss_node"}.get(tipo)
+    if stage == ESTREIA and tipo == "chefe":
+        key = "coins_battle_node"
     drafts = {"batalha": 1,
               "elite": gen.get("elite_drafts", cfg.get("drafts_elite", 1))}.get(tipo, 0)
     collars = gen.get("elite_collar_options", 0) if tipo == "elite" and content.collars else 0
@@ -81,10 +92,21 @@ class Run:
     O HP do Lider do jogador (`leader_hp`) passa de duelo para duelo, sem cura
     automatica. Descanso (status "rest"): uma unica escolha entre `rest_heal`,
     `rest_remove` e `rest_draft` (quais existem: `rest_options`).
+
+    `stage` e "estreia" ou "liga". `progress` (`save.progress`) define o HP e o que
+    pode sair no draft e nas coleiras; e lido uma vez, na criacao (desbloqueios
+    valem a partir da run seguinte). None = tudo liberado e HP base.
     """
 
     def __init__(self, content: Content, rng: Random, cats: list[Cat],
-                 run_map: list[dict[str, Any]] | None = None) -> None:
+                 run_map: list[dict[str, Any]] | None = None, stage: str = LIGA,
+                 progress: dict[str, Any] | None = None, tutorial: bool = False) -> None:
+        self.stage = stage
+        self.tutorial = tutorial
+        self.reserve: list[Cat] = []   # gatos com mania fora do deck (tutorial, 2o duelo)
+        self.pools: dict[str, list[str]] | None = (
+            None if progress is None or content.progression is None
+            else {k: v for k, v in unlocked(content, progress).items() if k != "tricks"})
         self.content = content
         self.rng = rng
         self.cfg = _run_cfg(content)
@@ -96,8 +118,7 @@ class Run:
         self._map = run_map                 # mapa sorteado (None = run.map fixo)
         self._layers = run_map if run_map is not None else fixed_map(self.cfg)
         self.removed_cats: list[Cat] = []   # tirados no descanso (contam no historico)
-        self.leader_hp_max: int = content.rules.get("run_hp", {}).get(
-            "leader_hp", content.rules["duel"]["leader_hp"])
+        self.leader_hp_max: int = run_hp(content, progress, stage)
         self.leader_hp: int = self.leader_hp_max
         self.layer = 0
         self.status = "map"
@@ -129,7 +150,8 @@ class Run:
                 for t in n["next"]]
 
     def _shown(self, node: dict[str, Any]) -> dict[str, Any]:
-        return {**copy.deepcopy(node), "recompensa": node_reward(self.content, node["tipo"])}
+        return {**copy.deepcopy(node),
+                "recompensa": node_reward(self.content, node["tipo"], self.stage)}
 
     def _reachable(self) -> list[dict[str, Any]]:
         nodes = self._layers[self.layer]["nodes"]
@@ -188,7 +210,7 @@ class Run:
         return list(dict.fromkeys(refs))
 
     def _mapgen(self) -> dict[str, Any]:
-        return self.cfg.get("mapgen") or {}
+        return _stage_mapgen(self.content, self.stage)
 
     def _configured_rest(self) -> list[str]:
         opts = self._mapgen().get("rest_options")
@@ -266,9 +288,26 @@ class Run:
         enemy = self.node["inimigo"]
         if not enemy:
             raise IllegalAction(f"no '{self.node['id']}' sem inimigo")
-        self.duel = new_duel_vs_enemy(self.content, self.deck_spec(), enemy, rng,
-                                      player_first)
+        deck = self.deck_spec()
+        # tutorial: no 2o duelo a mao inicial traz um gato com mania
+        deck.mania_in_hand = self.tutorial and sum(self.wins.values()) == 1
+        if deck.mania_in_hand:
+            self._lend_mania_cat(deck, rng)
+        foe = enemy_deck_spec(self.content, enemy, rng)
+        if self.stage == ESTREIA and self.content.progression:
+            foe.leader_hp = self.content.progression["estreia"]["leader_hp"].get(
+                enemy, foe.leader_hp)
+        self.duel = new_duel(self.content, rng, deck, foe, player_first)
         return self.duel
+
+    def _lend_mania_cat(self, deck: DeckSpec, rng: Random) -> None:
+        """Deck sem gato com mania: um da colecao entra no lugar de um do deck, so
+        neste duelo (`cats` e o deck salvo nao mudam)."""
+        if not deck.cats or any(c.mania for c in deck.cats):
+            return
+        donor = next((c for c in self.reserve + self.removed_cats if c.mania), None)
+        if donor is not None:
+            deck.cats[rng.randrange(len(deck.cats))] = copy.copy(donor)
 
     def finish_duel(self, duel: Duel) -> list[Event]:
         """Fecha o duelo na run; devolve os eventos de coleira (Antipulgas)."""
@@ -316,7 +355,9 @@ class Run:
     def _after_drafts(self) -> None:
         """Depois dos drafts de um no: elite ainda oferece uma coleira nova."""
         count = self._mapgen().get("elite_collar_options", 0)
-        free = [c for c in self.content.collars if c not in self.collars]
+        allowed = self.content.collars if self.pools is None else self.pools["collars"]
+        free = [c for c in self.content.collars
+                if c in allowed and c not in self.collars]
         if self.node["tipo"] == "elite" and count and free:
             self.collar_options = self.rng.sample(free, min(count, len(free)))
             self.status = "collar"
@@ -400,6 +441,9 @@ class Run:
     def _roll_draft(self) -> None:
         n = self.cfg.get(self._draft_key, 3)
         pool = draft_pool(self.content)
+        if self.pools is not None:
+            allowed = set(self.pools["effects"]) | set(self.pools["specials"])
+            pool = [c for c in pool if c in allowed]
         fresh = [c for c in pool if c not in self._draft_taken]
         if len(fresh) >= min(n, len(pool)):   # sem repetir a ja escolhida na sequencia
             pool = fresh
@@ -421,6 +465,8 @@ class Run:
             raise IllegalAction("to_dict: a run so e salva entre duelos")
         return {
             "version": 1,
+            "stage": self.stage, "tutorial": self.tutorial,
+            "pools": copy.deepcopy(self.pools),
             "status": self.status, "result": self.result, "layer": self.layer,
             "nodes_cleared": self.nodes_cleared, "node": copy.deepcopy(self.node),
             "wins": dict(self.wins),
@@ -428,6 +474,7 @@ class Run:
             "drafts_left": self.drafts_left, "draft_total": self.draft_total,
             "draft_taken": list(self._draft_taken), "draft_key": self._draft_key,
             "cats": [asdict(c) for c in self.cats], "cards": list(self.cards),
+            "reserve": [asdict(c) for c in self.reserve],
             "leader_hp": self.leader_hp, "leader_hp_max": self.leader_hp_max,
             "removed_cats": [asdict(c) for c in self.removed_cats],
             "collars": list(self.collars), "collar_options": list(self.collar_options),
@@ -442,7 +489,10 @@ class Run:
         if d["status"] not in RUN_STATUSES:
             raise ValueError(f"status de run invalido: {d['status']!r}")
         run = cls(content, Random(), [Cat(**c) for c in d["cats"]],
-                  copy.deepcopy(d.get("map")))
+                  copy.deepcopy(d.get("map")), stage=d.get("stage", LIGA),
+                  tutorial=d.get("tutorial", False))
+        run.pools = copy.deepcopy(d.get("pools"))
+        run.reserve = [Cat(**c) for c in d.get("reserve", [])]
         run.collars = list(d.get("collars", []))
         run.collar_options = list(d.get("collar_options", []))
         run.path = list(d.get("path", []))
@@ -464,20 +514,38 @@ class Run:
         return run
 
 
-def new_run_from_save(content: Content, save: Any, rng: Random) -> Run:
-    """Run com o deck salvo (`save.deck`) da colecao."""
+def new_run_from_save(content: Content, save: Any, rng: Random, stage: str | None = None,
+                      tutorial: bool = False) -> Run:
+    """Run com o deck salvo (`save.deck`) da colecao e o progresso do save.
+    `stage` None = a Liga se a Estreia ja foi vencida, senao a Estreia."""
     by_id = {c.id: c for c in save.cats}
     try:
         cats = [by_id[i] for i in save.deck]
     except KeyError as e:
         raise IllegalAction(f"deck usa gato inexistente {e.args[0]!r}") from None
-    return new_run(content, rng, cats)
+    busy = set(save.deck) | {b[k] for b in save.breeding for k in ("male", "female")}
+    reserve = [c for c in save.cats if c.mania and c.id not in busy
+               and c.stage == "adult" and c.rest_runs_left == 0]
+    return new_run(content, rng, cats, stage=stage, progress=save.progress,
+                   tutorial=tutorial, reserve=reserve)
 
 
-def new_run(content: Content, rng: Random, cats: list[Cat] | None = None) -> Run:
+def new_run(content: Content, rng: Random, cats: list[Cat] | None = None,
+            stage: str | None = None, progress: dict[str, Any] | None = None,
+            tutorial: bool = False, reserve: list[Cat] | None = None) -> Run:
     """Cria a run. Sem `cats`: deck inicial sorteado pelo `rng`. Com `cats` (deck
-    da colecao): usa copias desses gatos (mesmos ids e nomes), sem sortear."""
+    da colecao): usa copias desses gatos (mesmos ids e nomes), sem sortear.
+
+    Sem `progress`: tudo liberado, HP base e Liga. `tutorial` so vale na Estreia:
+    a mao inicial do 2o duelo traz um gato com mania (se o deck nao tiver, um de
+    `reserve` entra so naquele duelo). O mapa e o mesmo de sempre."""
     cfg = _run_cfg(content)
+    if stage is None:
+        stage = default_stage(content, progress)
+    if stage not in available_stages(content, progress):
+        raise IllegalAction(f"torneio '{stage}' indisponivel")
+    if tutorial and stage != ESTREIA:
+        raise IllegalAction("o tutorial so existe na Estreia")
     start = cfg["start_deck"]
     size = player_deck_size(content)
     if cats is not None:
@@ -492,8 +560,9 @@ def new_run(content: Content, rng: Random, cats: list[Cat] | None = None) -> Run
     elif not content.rules.get("player_deck") and start["gatos"] != size:
         raise ValueError(f"start_deck.gatos ({start['gatos']}) != rules.duel.deck_size ({size})")
     # o mapa e sorteado antes dos gatos: mesma seed, mesmo mapa, com ou sem colecao
-    gen = cfg.get("mapgen")
-    run_map = generate_map(gen, rng) if gen else None
+    estreia = stage == ESTREIA
+    gen = _stage_mapgen(content, stage) if estreia else cfg.get("mapgen")
+    run_map = generate_map(gen, rng, choice_before_boss=estreia) if gen else None
     if cats is None:
         cats = []
         for i in range(size):
@@ -502,6 +571,9 @@ def new_run(content: Content, rng: Random, cats: list[Cat] | None = None) -> Run
             cats.append(cat)
     else:
         cats = [copy.copy(c) for c in cats]
-    run = Run(content, rng, cats, run_map)
-    run.cards = player_tricks(content)
+    run = Run(content, rng, cats, run_map, stage=stage, progress=progress,
+              tutorial=tutorial)
+    run.cards = player_tricks(content, progress)
+    if tutorial:
+        run.reserve = [copy.copy(c) for c in reserve or []]
     return run

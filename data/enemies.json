@@ -2,7 +2,7 @@
   "schema_version": 1,
   "enemies": [
     {
-      "id": "tonho-sem-sorte", "nome": "Tonho Sem-Sorte", "tipo": "batalha", "liga": 1, "lider_hp": 12,
+      "id": "tonho-sem-sorte", "nome": "Tonho Sem-Sorte", "tipo": "batalha", "liga": 1, "lider_hp": 16,
       "deck": [
         {"carta": "vira-lata", "iv_atk": 1, "iv_hp": 2, "nature": "bravo", "qtd": 4},
         {"carta": "persa", "iv_atk": 2, "iv_hp": 2, "nature": "calmo", "qtd": 2},
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "irmaos-pimenta", "nome": "Irmãos Pimenta", "tipo": "batalha", "liga": 1, "lider_hp": 12,
+      "id": "irmaos-pimenta", "nome": "Irmãos Pimenta", "tipo": "batalha", "liga": 1, "lider_hp": 16,
       "deck": [
         {"carta": "siames", "iv_atk": 2, "iv_hp": 2, "nature": "bravo", "qtd": 3},
         {"carta": "vira-lata", "iv_atk": 3, "iv_hp": 3, "nature": "calmo", "qtd": 2},
@@ -39,7 +39,7 @@
       }
     },
     {
-      "id": "berenice-da-matilha", "nome": "Berenice da Matilha", "tipo": "elite", "liga": 1, "lider_hp": 18,
+      "id": "berenice-da-matilha", "nome": "Berenice da Matilha", "tipo": "elite", "liga": 1, "lider_hp": 22,
       "deck": [
         {"carta": "vira-lata", "iv_atk": 3, "iv_hp": 4, "nature": "bravo", "qtd": 1, "mania": "carente"},
         {"carta": "vira-lata", "iv_atk": 3, "iv_hp": 4, "nature": "bravo", "qtd": 1},

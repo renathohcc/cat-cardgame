@@ -10,6 +10,7 @@ from core.collection import available_cats, get_cat
 from core.content import player_deck_size
 from core.kennel import couples_allowed, kennel_over_limit
 from core.prestige import update_prestige
+from core.progression import BREED_LOCKED_REASON, breed_unlocked, reach_milestones
 from core.rations import (ParentChoice, breed_runs_for, check_choice, choice_from_dict,
                           choice_to_dict, mutation_for)
 from core.save import SaveData, format_cat_id, register_dex
@@ -26,6 +27,7 @@ class RunAftermath:
     born: list[Cat] = field(default_factory=list)
     grown: list[Cat] = field(default_factory=list)
     couples_done: list[tuple[str, str]] = field(default_factory=list)  # (male_id, female_id)
+    milestones: list[str] = field(default_factory=list)   # marcos alcancados agora
 
 
 def breed_cfg(content: Content) -> dict[str, Any]:
@@ -56,6 +58,8 @@ def _in_breeding(save: SaveData, cat_id: str) -> bool:
 def can_breed(content: Content, save: SaveData, male_id: str,
               female_id: str) -> tuple[bool, str]:
     """(ok, motivo em portugues). Motivo vazio quando ok."""
+    if not breed_unlocked(content, save):
+        return False, BREED_LOCKED_REASON
     if male_id == female_id:
         return False, "Um gato não pode formar casal com ele mesmo."
     by_id = {c.id: c for c in save.cats}
@@ -233,5 +237,7 @@ def advance_after_run(content: Content, save: SaveData, rng: Random,
                            get_cat(save, b["female"]), cfg, ration, choice)
         out.couples_done.append((b["male"], b["female"]))
     save.breeding = remaining
+    if out.born:
+        out.milestones = reach_milestones(content, save, {"first_litter"}, runs=False)
     update_prestige(content, save)     # filhotes podem completar o marco de racas
     return out

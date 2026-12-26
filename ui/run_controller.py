@@ -84,7 +84,8 @@ class RunController:
         for li, layer in enumerate(layers):
             nodes = layer["nodes"]
             for ni, n in enumerate(nodes):
-                out.append((n["id"], LR.node_rect(li, ni, len(nodes), len(layers))))
+                out.append((n["id"], LR.node_rect(li, ni, len(nodes), len(layers),
+                                                compact=self.run.stage == "estreia")))
         return out
 
     def node_by_id(self, node_id: str) -> tuple[int, dict]:
@@ -134,7 +135,7 @@ class RunController:
 
     def reward_lines(self, node: dict) -> list[str]:
         """Linhas curtas da recompensa do no (`node_reward` do core)."""
-        rw = node_reward(self.content, node["tipo"])
+        rw = node_reward(self.content, node["tipo"], self.run.stage)
         out = [f"+{rw['moedas']} moedas"] if rw["moedas"] else []
         if rw["drafts"]:
             out.append(f"{rw['drafts']} carta{'s' if rw['drafts'] != 1 else ''}")
@@ -256,7 +257,8 @@ class RunController:
         out = []
         for nid in self.visited:
             li, n = self.node_by_id(nid)
-            txt = self.node_title(n) if n["tipo"] == "descanso" else f"{self.node_title(n)} ({n['tipo']})"
+            tipo = "final" if self.run.stage == "estreia" and n["tipo"] == "chefe" else n["tipo"]
+            txt = self.node_title(n) if tipo == "descanso" else f"{self.node_title(n)} ({tipo})"
             out.append((txt, self.node_state(li, n)))
         return out
 

@@ -638,6 +638,7 @@ def jogar_jogador(content: Content, var: dict, estrategia: str, rng: Random, n_r
     tempos = var.get("tempos")
     tempo_fn = tempo_por_raca(tempos) if tempos else None
     save = new_game(content, rng)
+    save.progress["estreia_vencida"] = True            # E1.9: breed e Liga so depois da Estreia
     primeiro: dict[str, int | None] = {"p55": None, "p55_adocao": None, "p55_breed": None, "par55": None,
                                        "p54": None}
     nascido = set()
