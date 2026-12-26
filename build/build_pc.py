@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage import make_stage, tree_size_mb  # noqa: E402
+from stage import make_stage, make_zip, tree_size_mb  # noqa: E402
 
 OUT = HERE / "out" / "pc"
 
@@ -27,6 +27,8 @@ def main() -> int:
     exe = OUT / "dist" / "Chaoscats" / "Chaoscats.exe"
     if rc == 0 and exe.exists():
         print(f"ok: {exe} ({tree_size_mb(exe.parent):.1f} MB)")
+        z = make_zip(exe.parent, OUT / "Chaoscats-windows.zip", root="Chaoscats")
+        print(f"ok: {z} ({z.stat().st_size / 1e6:.1f} MB)")
     return rc
 
 

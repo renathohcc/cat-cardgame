@@ -12,8 +12,8 @@ python -m venv %TEMP%\chaoscats-build
 ```
 %TEMP%\chaoscats-build\Scripts\python build\build_pc.py
 ```
-Saida: `build/out/pc/dist/Chaoscats/Chaoscats.exe` (distribuir a pasta `Chaoscats/` inteira).
-Save e prefs ficam em `%APPDATA%\Chaoscats\` (`CHAOSCATS_HOME` troca a pasta). Flags do jogo passam direto
+Saida: `build/out/pc/dist/Chaoscats/Chaoscats.exe` e `build/out/pc/Chaoscats-windows.zip` (o que vai para\ntestadores: extrair e abrir `Chaoscats/Chaoscats.exe`; a pasta vai inteira).
+Save, prefs e errors.log ficam em `%APPDATA%\Chaoscats\` (`CHAOSCATS_HOME` troca a pasta). Flags do jogo passam direto
 (`Chaoscats.exe --hora 22:00`). `CHAOSCATS_CONSOLE=1` antes do build gera uma versao com console para depurar;
 `CHAOSCATS_AUDIO=off` desliga o audio em execucao.
 
@@ -23,7 +23,7 @@ Save e prefs ficam em `%APPDATA%\Chaoscats\` (`CHAOSCATS_HOME` troca a pasta). F
 %TEMP%\chaoscats-build\Scripts\python build\build_web.py           # so gera
 %TEMP%\chaoscats-build\Scripts\python build\build_web.py --serve   # gera e serve em http://localhost:8000
 ```
-Pacote publicavel: `build/out/web/app/build/web/` (index.html + app.apk). Precisa de internet (o runtime
+Pacote publicavel: `build/out/web/Chaoscats-web.zip` (index.html + app.apk, favicon). Precisa de internet (o runtime
 WebAssembly e o wheel do pygame-ce vem de pygame-web.github.io). **Nao** abra o index.html com
 `python -m http.server`: os wheels sao pedidos em `/cdn/` e so o servidor do proprio pygbag atende.
 

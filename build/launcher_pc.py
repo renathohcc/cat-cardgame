@@ -1,4 +1,4 @@
-"""Ponto de entrada do executavel de PC (PyInstaller). Save em %APPDATA%\Chaoscats\save.json."""
+r"""Ponto de entrada do executavel de PC (PyInstaller). Save em %APPDATA%\Chaoscats\save.json."""
 from __future__ import annotations
 
 import os
@@ -25,6 +25,7 @@ if __name__ == "__main__":
     from ui import audio
 
     audio.setup = partial(audio.setup, prefs_dir=_save_path().parent)
+    audio.PREFS_DIR = _save_path().parent   # errors.log (ui/errors.py) tambem vai para ca
     if "--save" not in extra:
         extra = ["--save", str(_save_path())] + extra
     sys.exit(main(["--jogo"] + extra))

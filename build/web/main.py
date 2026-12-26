@@ -31,7 +31,18 @@ def _block_sdl2_window() -> None:
     sys.modules["pygame._sdl2.video"] = fake
 
 
-FILES = ("save.json", "prefs.json")
+def _fix_window_size() -> None:
+    """ui/display.py pede janela RESIZABLE de 1440x810; no pygbag o canvas vira um quadrado 640x640 e o
+    jogo sai reduzido, com o texto deformado. No navegador a tela fica sempre no 1280x720 do template."""
+    original = pygame.display.set_mode
+
+    def set_mode(*_args, **_kwargs):
+        return original((1280, 720))
+
+    pygame.display.set_mode = set_mode
+
+
+FILES = ("save.json", "prefs.json", "save.v2.bak", "save.v1.bak")
 
 
 def _storage():
@@ -49,34 +60,49 @@ def _restore() -> None:
             (HOME / name).write_text(str(val), encoding="utf-8")
 
 
-async def _mirror() -> None:
-    """A cada ~1 s copia save.json/prefs.json para o localStorage quando mudam."""
-    st, last = _storage(), {}
-    while True:
-        for name in FILES:
+def _sync(last: dict) -> None:
+    """Copia para o localStorage o que mudou desde `last`. Falha (cota, modo privado) so avisa."""
+    for name in FILES:
+        try:
             f = HOME / name
             if f.exists():
                 txt = f.read_text(encoding="utf-8")
                 if last.get(name) != txt:
-                    st.setItem("chaoscats/" + name, txt)
+                    _storage().setItem("chaoscats/" + name, txt)
                     last[name] = txt
+        except Exception as e:  # noqa: BLE001 - a copia nunca derruba o jogo
+            print("falha ao copiar", name, e)
+
+
+async def _mirror(last: dict) -> None:
+    """A cada ~1 s copia save.json/prefs.json para o localStorage quando mudam."""
+    while True:
+        _sync(last)
         await asyncio.sleep(1.0)
 
 
 async def main() -> None:
     HOME.mkdir(parents=True, exist_ok=True)
+    last: dict = {}
+    mirroring = False
     if EMSCRIPTEN:
         _block_sdl2_window()
+        _fix_window_size()
         try:
             _restore()
-            asyncio.ensure_future(_mirror())
+            asyncio.ensure_future(_mirror(last))
+            mirroring = True
         except Exception as e:  # noqa: BLE001 - sem localStorage (modo privado): joga sem persistir
             print("sem localStorage:", e)
     from ui import audio
     from ui.app_hub import run
 
     audio.setup = partial(audio.setup, prefs_dir=HOME)
-    await run(random.randrange(1, 10**6), HOME / "save.json")
+    try:
+        await run(random.randrange(1, 10**6), HOME / "save.json")
+    finally:
+        if mirroring:
+            _sync(last)      # ultima copia: o save gravado ao sair nao depende do proximo ciclo
 
 
 asyncio.run(main())

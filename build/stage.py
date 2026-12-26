@@ -7,6 +7,7 @@ reports, docs, tests, sim, saves e arquivos de trabalho.
 from __future__ import annotations
 
 import shutil
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +38,15 @@ def make_stage(dest: Path, *, with_audio: bool = True) -> Path:
         if sub.name == "audio" and not with_audio:
             continue
         shutil.copytree(sub, dest / "assets" / sub.name, ignore=_ignore)
+    return dest
+
+
+def make_zip(src: Path, dest: Path, *, root: str = "") -> Path:
+    """Zipa o conteudo de `src` em `dest`, opcionalmente dentro da pasta `root`."""
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in sorted(src.rglob("*")):
+            if f.is_file():
+                z.write(f, (Path(root) / f.relative_to(src)).as_posix())
     return dest
 
 

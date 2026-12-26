@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage import make_stage, tree_size_mb  # noqa: E402
+from stage import make_stage, make_zip, tree_size_mb  # noqa: E402
 
 OUT = HERE / "out" / "web"
 
@@ -28,8 +28,13 @@ def main() -> int:
     cmd.append(str(app))
     rc = subprocess.call(cmd)
     out = app / "build" / "web"
-    if rc == 0 and out.exists():
+    if rc == 0 and (out / "index.html").exists():
         print(f"ok: {out} ({tree_size_mb(out):.1f} MB)")
+        pack = OUT / "pack"                      # so o que se publica (sem o app.tar.gz duplicado)
+        shutil.rmtree(pack, ignore_errors=True)
+        shutil.copytree(out, pack, ignore=shutil.ignore_patterns("*.tar.gz"))
+        z = make_zip(pack, OUT / "Chaoscats-web.zip")
+        print(f"ok: {z} ({z.stat().st_size / 1e6:.1f} MB)")
     return rc
 
 
