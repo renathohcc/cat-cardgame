@@ -62,6 +62,8 @@ class Tutorial:
         if self.state(save) is None or hub.notice_open():
             return None
         if hub.mode in ("adocao", "criatorio"):
+            if hub.mode == "adocao" and hub.adopt.room_for:   # painel de gatil cheio por cima
+                return None
             key = "adocao" if hub.mode == "adocao" else "breed"
             return key if self.pending(save, key) else None
         rc = hub.rc

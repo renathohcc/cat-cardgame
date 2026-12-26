@@ -12,7 +12,8 @@ python -m venv %TEMP%\chaoscats-build
 ```
 %TEMP%\chaoscats-build\Scripts\python build\build_pc.py
 ```
-Saida: `build/out/pc/dist/Chaoscats/Chaoscats.exe` e `build/out/pc/Chaoscats-windows.zip` (o que vai para\ntestadores: extrair e abrir `Chaoscats/Chaoscats.exe`; a pasta vai inteira).
+Saida: `build/out/pc/dist/Chaoscats/Chaoscats.exe` e `build/out/pc/Chaoscats-windows.zip` (o que vai para
+testadores: extrair e abrir `Chaoscats/Chaoscats.exe`; a pasta vai inteira).
 Save, prefs e errors.log ficam em `%APPDATA%\Chaoscats\` (`CHAOSCATS_HOME` troca a pasta). Flags do jogo passam direto
 (`Chaoscats.exe --hora 22:00`). `CHAOSCATS_CONSOLE=1` antes do build gera uma versao com console para depurar;
 `CHAOSCATS_AUDIO=off` desliga o audio em execucao.

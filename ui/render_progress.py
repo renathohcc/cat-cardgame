@@ -139,11 +139,11 @@ def draw_tutorial(surf: pygame.Surface, hub, ui: UIState) -> None:
     pygame.draw.rect(surf, (20, 24, 44), r, border_radius=8)
     pygame.draw.rect(surf, C["warn"], r, 3, border_radius=8)
     buttons = LPr.tutorial_buttons(ctx)
-    width = buttons["tut_ok"].x - r.x - 26
-    lines = font.wrap(hub.tutorial.text(key), width)
-    y = r.centery - (len(lines) * 17) // 2 + 3
-    for line in lines[:3]:
-        font.draw(surf, line, r.x + 16, y, WHITE, 1)
+    box = LPr.tutorial_text_rect(ctx)
+    lines = font.wrap(hub.tutorial.text(key), box.w)
+    y = box.centery - (len(lines) * 17) // 2 + 3
+    for line in lines:
+        font.draw(surf, line, box.x, y, WHITE, 1)
         y += 17
     button(surf, buttons["tut_ok"], "ENTENDI", ui.mouse)
     button(surf, buttons["tut_skip"], "PULAR TUTORIAL", ui.mouse, base=C["card"])

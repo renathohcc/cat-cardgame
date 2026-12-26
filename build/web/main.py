@@ -42,7 +42,7 @@ def _fix_window_size() -> None:
     pygame.display.set_mode = set_mode
 
 
-FILES = ("save.json", "prefs.json", "save.v2.bak", "save.v1.bak")
+FILES = ("save.json", "prefs.json", "save.json.bak", "save.v3.bak", "save.v2.bak", "save.v1.bak")
 
 
 def _storage():

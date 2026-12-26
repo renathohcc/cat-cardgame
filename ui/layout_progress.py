@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pygame
 
-from ui.theme import H, W
+from ui.theme import W
 
 STAGES = ("estreia", "liga")
 
@@ -53,18 +53,32 @@ def notice_buttons() -> dict[str, pygame.Rect]:
 
 # ------------------------------------------------------------------ tutorial
 def tutorial_rect(context: str) -> pygame.Rect:
-    """Onde a caixa aparece em cada tela, sem tampar o que a frase pede para usar."""
-    return {"map": pygame.Rect(170, H - 176, 620, 74),      # acima do resumo do deck
-            "duel": pygame.Rect(170, 154, 620, 74),         # entre os campos
-            "draft": pygame.Rect(12, 448, 766, 82),       # sobre o resumo do deck (PULAR do draft livre)
-            "adocao": pygame.Rect(170, 6, 620, 74),
-            "criatorio": pygame.Rect(170, 4, 620, 74)}[context]
+    """Onde a caixa aparece em cada tela: nunca sobre algo clicavel (no, carta, slot ou botao)."""
+    return {"map": pygame.Rect(232, 8, 506, 84),            # entre o titulo e o HP, acima dos nos
+            "duel": pygame.Rect(6, 104, 150, 228),          # coluna esquerda, sobre o registro
+            "draft": pygame.Rect(12, 448, 766, 82),         # sobre o resumo do deck (PULAR livre)
+            "adocao": pygame.Rect(170, 6, 620, 74),         # acima das cartas
+            "criatorio": pygame.Rect(170, 3, 620, 53)}[context]   # acima das listas
 
 
 def tutorial_buttons(context: str) -> dict[str, pygame.Rect]:
     r = tutorial_rect(context)
+    if context == "duel":                                   # caixa estreita: botoes embaixo
+        return {"tut_ok": pygame.Rect(r.x + 9, r.bottom - 66, r.w - 18, 30),
+                "tut_skip": pygame.Rect(r.x + 9, r.bottom - 32, r.w - 18, 26)}
+    if context == "criatorio":                              # caixa baixa: botoes lado a lado
+        return {"tut_ok": pygame.Rect(r.right - 260, r.y + 11, 108, 31),
+                "tut_skip": pygame.Rect(r.right - 144, r.y + 11, 136, 31)}
     return {"tut_ok": pygame.Rect(r.right - 142, r.y + 8, 132, 30),
             "tut_skip": pygame.Rect(r.right - 142, r.bottom - 34, 132, 26)}
+
+
+def tutorial_text_rect(context: str) -> pygame.Rect:
+    r = tutorial_rect(context)
+    ok = tutorial_buttons(context)["tut_ok"]
+    if context == "duel":
+        return pygame.Rect(r.x + 8, r.y + 8, r.w - 16, ok.y - r.y - 14)
+    return pygame.Rect(r.x + 16, r.y + 5, ok.x - r.x - 26, r.h - 10)
 
 
 def tutorial_hit(pos: tuple[int, int], context: str) -> tuple | None:
