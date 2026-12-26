@@ -8,6 +8,22 @@
   "rest_draft": true,
   "pool": {"effects": true, "specials": true},
   "start_deck": {"gatos": 12, "origem": "sorteio"},
+  "mapgen": {
+    "layers": 8,
+    "nodes_min": 2,
+    "nodes_max": 3,
+    "links_min": 1,
+    "links_max": 2,
+    "elite_min": 1,
+    "elite_max": 2,
+    "elite_from_layer": 3,
+    "node_weights": {"batalha": 4, "descanso": 1},
+    "enemies": {"batalha": ["tonho-sem-sorte", "irmaos-pimenta"], "elite": ["berenice-da-matilha"], "chefe": ["madame-fifi-pelucia"]},
+    "rest_options": ["curar", "remover", "draft"],
+    "elite_drafts": 1,
+    "elite_collar_options": 3,
+    "draft_skip": true
+  },
   "map": {
     "layers": [
       {"nodes": [{"id": "c1-batalha", "tipo": "batalha", "inimigo": "tonho-sem-sorte"}]},

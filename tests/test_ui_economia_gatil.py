@@ -9,7 +9,7 @@ from random import Random
 
 import pytest
 
-from core import (advance_after_run, available_cats, can_adopt, donate_cat, has_pending_adoption,
+from core import (player_deck_size, advance_after_run, available_cats, can_adopt, donate_cat, has_pending_adoption,
                   kennel_over_limit, kennel_slots, occupied, room_candidates, start_breed, unlock_area)
 from ui_eco_helpers import (add_cats, area_ids, couple, draw_texts, fill_kennel, game_content, has_text,
                             hub_no_cercado, offer)
@@ -25,9 +25,9 @@ def hub():
     return hub_no_cercado()
 
 
-def com_12_adultos_e_filhotes(c, h) -> None:
-    """12 adultos (o minimo) + filhotes ate lotar o gatil: so filhote pode ser doado."""
-    deck = c.rules["duel"]["deck_size"]
+def com_8_adultos_e_filhotes(c, h) -> None:
+    """8 adultos (o minimo) + filhotes ate lotar o gatil: so filhote pode ser doado."""
+    deck = player_deck_size(c)
     s = h.save
     s.cats = [x for x in s.cats if x.stage == "adult"][:deck]
     s.deck = [x.id for x in s.cats]
@@ -146,17 +146,17 @@ def test_clicar_fora_do_painel_nao_adota_nem_doa_sozinho(hub, c):
     assert len(hub.save.pending_adoption["cats"]) == len(cats)
 
 
-def test_com_12_adultos_nao_oferece_adulto_para_doar(hub, c):
-    com_12_adultos_e_filhotes(c, hub)
+def test_com_8_adultos_nao_oferece_adulto_para_doar(hub, c):
+    com_8_adultos_e_filhotes(c, hub)
     cats = offer(c, hub)
     hub.click(("adopt", cats[0].id))
     assert hub.adopt.room_for
-    assert all(x.stage == "kitten" for x in hub.adopt.room_cats()), "doar adulto deixaria menos de 12"
+    assert all(x.stage == "kitten" for x in hub.adopt.room_cats()), "doar adulto deixaria menos de 8"
 
 
-def test_com_12_adultos_doar_filhotes_nunca_deixa_menos_de_12(hub, c):
-    com_12_adultos_e_filhotes(c, hub)
-    s, deck = hub.save, c.rules["duel"]["deck_size"]
+def test_com_8_adultos_doar_filhotes_nunca_deixa_menos_de_8(hub, c):
+    com_8_adultos_e_filhotes(c, hub)
+    s, deck = hub.save, player_deck_size(c)
     cats = offer(c, hub)
     hub.click(("adopt", cats[0].id))
     for cand in list(hub.adopt.room_cats()):

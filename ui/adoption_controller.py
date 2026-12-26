@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import Callable
 
 from core import (SaveData, adopt, can_adopt, cat_stats, donate_cat, donate_offer, donation_value,
-                  has_pending_adoption, kennel_slots, occupied, room_candidates)
+                  has_pending_adoption, kennel_slots, occupied, player_deck_size,
+                  room_candidates)
 from core import Cat, Content, Stats
 from core.types import IllegalAction
 from ui import layout_adopt as LA, layout_hub as LH
@@ -28,7 +29,7 @@ class AdoptionController:
         self.note = ""            # aviso de cabecalho (ex.: "Run curta: nao conta para o breed")
         self.revealed: set[str] = set()
         self.toast: Toast | None = None
-        self.deck_size = int(content.rules["duel"]["deck_size"])
+        self.deck_size = player_deck_size(content)
         self.high_sum = int((content.rules.get("adoption") or {}).get("high_iv_sum", 8))
         self.room_for: str | None = None      # gato novo esperando vaga (gatil cheio): painel aberto
         self.room_sel: str | None = None      # gato da colecao escolhido para doar

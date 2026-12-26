@@ -15,7 +15,7 @@ from ui.daycycle import DayState, day_state
 from ui.hub_controller import HubController
 from ui.pen_controller import Heart, PenCat
 from ui.render import UIState, border, mix_c, pulse, text_fit, tint
-from ui.render_hub import draw_detail, draw_donate_confirm, draw_rename
+from ui.render_hub import draw_detail, draw_donate_confirm, draw_rename, mania_hover
 from ui.theme import C, H, W
 from ui.widgets import WHITE, button, panel
 
@@ -326,10 +326,12 @@ def draw_ficha(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
         return
     r = hub.ficha_rect()
     pygame.draw.rect(surf, (12, 14, 26), r, border_radius=6)
-    draw_detail(surf, hub.col, ui, r, cat, close=True)
+    area = draw_detail(surf, hub.col, ui, r, cat, close=True)
     x = LP.ficha_close(r)
     m = (-100, -100) if hub._modal_open() else ui.mouse
     button(surf, x, "X", m, base=C["card"])
+    if area:
+        mania_hover(surf, hub.content, [(area, cat.mania)], m)
 
 
 # ------------------------------------------------------------------ areas bloqueadas

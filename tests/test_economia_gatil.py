@@ -312,10 +312,10 @@ def test_adocao_com_vaga_livre_funciona_com_enforcement(c, save):
     assert occupied(save) == 17 and save.pending_adoption is None
 
 
-# ------------------------------------------------------------ nao doar abaixo de 12 adultos
-def test_nao_doa_adulto_se_sobrarem_menos_de_12_adultos_disponiveis(c):
-    s = build(c, 12)
-    fill_to(s, 18)                                   # 12 adultos + 6 filhotes
+# ------------------------------------------------------------ nao doar abaixo de 8 adultos
+def test_nao_doa_adulto_se_sobrarem_menos_de_8_adultos_disponiveis(c):
+    s = build(c, 8)
+    fill_to(s, 18)                                   # 8 adultos + 10 filhotes
     alvo = s.cats[0].id
     ok, motivo = can_donate(c, s, alvo)
     assert not ok and motivo
@@ -324,19 +324,19 @@ def test_nao_doa_adulto_se_sobrarem_menos_de_12_adultos_disponiveis(c):
     assert len(s.cats) == 18
 
 
-def test_com_12_adultos_so_filhotes_sao_candidatos_a_doacao(c):
-    s = build(c, 12)
+def test_com_8_adultos_so_filhotes_sao_candidatos_a_doacao(c):
+    s = build(c, 8)
     fill_to(s, 18)
     cand = room_candidates(c, s)
     assert cand and all(x.stage == "kitten" for x in cand)
-    assert len(cand) == 6
+    assert len(cand) == 10
 
 
-def test_com_13_adultos_um_adulto_pode_ser_doado_e_fica_exatamente_12(c):
-    s = build(c, 13)
+def test_com_9_adultos_um_adulto_pode_ser_doado_e_fica_exatamente_8(c):
+    s = build(c, 9)
     fill_to(s, 18)
-    donate_cat(c, s, s.cats[12].id)
-    assert len(available_cats(s)) == 12
+    donate_cat(c, s, s.cats[8].id)
+    assert len(available_cats(s)) == 8
 
 
 def test_candidatos_excluem_gatos_em_breed(c):
@@ -348,11 +348,11 @@ def test_candidatos_excluem_gatos_em_breed(c):
 
 
 def test_gatil_cheio_sem_candidato_ainda_permite_doar_o_novo(c):
-    """12 disponiveis + 6 adultos em 3 casais: ninguem da colecao pode ser doado."""
+    """8 disponiveis + 10 adultos em 5 casais: ninguem da colecao pode ser doado."""
     s = build(c, 18)
     s.breeding = [{"male": cid(1 + 2 * i), "female": cid(2 + 2 * i), "runs_left": 2,
-                   "ration": None, "ration_choice": None} for i in range(3)]
-    s.deck = [cid(i) for i in range(7, 19)]
+                   "ration": None, "ration_choice": None} for i in range(5)]
+    s.deck = [cid(i) for i in range(11, 19)]
     assert room_candidates(c, s) == []
     novo = new_cat(s)
     pending(s, [novo])
@@ -423,17 +423,17 @@ def test_com_vagas_iniciais_um_breed_completo_nunca_deixa_o_gatil_acima_do_limit
         assert len(out.born) <= 3
 
 
-def test_conteudo_com_menos_de_17_vagas_iniciais_nao_carrega(tmp_path):
+def test_conteudo_sem_vagas_para_deck_casal_e_ninhada_nao_carrega(tmp_path):
     pasta = tmp_path / "data"
     shutil.copytree(DATA, pasta)
     shop = json.loads((pasta / "shop.json").read_text("utf-8"))
-    shop["start"]["slots"], shop["max_slots"] = 16, 28
+    shop["start"]["slots"], shop["max_slots"] = 12, 24      # 8 + 2 + 3 = 13
     (pasta / "shop.json").write_text(json.dumps(shop), "utf-8")
     with pytest.raises(ValueError):
         load_content(pasta)
-    shop["start"]["slots"], shop["max_slots"] = 17, 29
+    shop["start"]["slots"], shop["max_slots"] = 13, 25
     (pasta / "shop.json").write_text(json.dumps(shop), "utf-8")
-    assert load_content(pasta).shop["start"]["slots"] == 17
+    assert load_content(pasta).shop["start"]["slots"] == 13
 
 
 # ------------------------------------------------------------ decoracoes

@@ -20,12 +20,14 @@ import pygame
 import pytest
 
 from core import new_game
+from mapa_helpers import run_fixa
 from ui import audio
-from ui import layout_hub as LH
+from ui import layout_hub as LH, layout_opts as LO
 from ui.audio import AudioManager, NullBackend, PygameBackend, read_prefs, write_prefs
 from ui.controller import Controller, load_game_content
 from ui.daycycle import fixed_clock
 from ui.hub_controller import HubController
+from ui.options import Options, OptionsScreen, speed_keys
 from ui.pen_controller import MEOWS, PenController, PenEntry
 from ui.render import UIState
 from ui.render_hub import draw_hub_frame
@@ -492,7 +494,8 @@ def test_contexto_do_hub_fim_de_run_usa_jingle_de_vitoria_ou_derrota():
 
 
 def test_contexto_da_run_mapa_duelo_e_fim():
-    rc = RunController(load_game_content(), 1, ai_delay=0.0)
+    rc = RunController(load_game_content(), 1, ai_delay=0.0,
+                       run=run_fixa(load_game_content(), Random(1)))
     assert rc.audio_context() == "mapa"
     rc.click(("node", "c1-batalha"))
     assert rc.screen == "duel" and rc.audio_context() == "duelo"
@@ -546,7 +549,8 @@ def test_gancho_duelo_seed_igual_pede_sons_iguais():
 
 def test_gancho_run_node_select_e_no_indisponivel():
     mgr = audio.install(mk(NullBackend(), catalog=CATALOG))
-    rc = RunController(load_game_content(), 1, ai_delay=0.0)
+    rc = RunController(load_game_content(), 1, ai_delay=0.0,
+                       run=run_fixa(load_game_content(), Random(1)))
     rc.click(("node", "c6-chefe"))                 # indisponivel
     assert mgr.requests["ui_denied"] >= 1
     rc.click(("node", "c1-batalha"))
@@ -637,47 +641,60 @@ def test_pen_sounds_nao_altera_a_sequencia_de_movimento_com_a_mesma_seed():
     assert rodar(3, False) == base                 # nao esvaziar a fila tambem nao muda nada
 
 
-# ------------------------------------------------------------------ menu de volume
-def test_hit_test_dos_botoes_menos_mais_barra_e_mudo():
+# ------------------------------------------------------------------ volume (tela de Opcoes)
+def test_hit_test_dos_botoes_menos_mais_barra_e_mudo_na_tela_de_opcoes():
+    speeds = speed_keys()
     for i, which in enumerate(("musica", "efeitos")):
-        assert LH.hit_test(LH.vol_minus(i).center, "menu") == ("vol", which, -1)
-        assert LH.hit_test(LH.vol_plus(i).center, "menu") == ("vol", which, 1)
-    assert LH.hit_test(LH.mute_button().center, "menu") == ("mute",)
-    assert LH.hit_test((0, 0), "menu") is None
+        assert LO.hit_test(LO.vol_minus(i).center, speeds) == ("opt_vol", which, -1)
+        assert LO.hit_test(LO.vol_plus(i).center, speeds) == ("opt_vol", which, 1)
+    assert LO.hit_test(LO.toggle_rect(LO.ROWS.index("mudo")).center, speeds) == ("opt_mute",)
+    assert LO.hit_test((0, 0), speeds) is None
 
 
 def test_hit_test_da_barra_devolve_valor_em_passos_de_10_por_cento():
-    bar = LH.vol_bar(1)
-    assert LH.hit_test((bar.x, bar.centery), "menu") == ("vol_set", "efeitos", 0.0)
-    assert LH.hit_test((bar.right - 1, bar.centery), "menu") == ("vol_set", "efeitos", 1.0)
+    speeds = speed_keys()
+    bar = LO.vol_bar(1)
+    assert LO.hit_test((bar.x, bar.centery), speeds) == ("opt_vol_set", "efeitos", 0.0)
+    assert LO.hit_test((bar.right - 1, bar.centery), speeds) == ("opt_vol_set", "efeitos", 1.0)
     for x in range(bar.x, bar.right):
-        kind, which, v = LH.hit_test((x, bar.centery), "menu")
-        assert kind == "vol_set" and which == "efeitos" and 0.0 <= v <= 1.0
+        kind, which, v = LO.hit_test((x, bar.centery), speeds)
+        assert kind == "opt_vol_set" and which == "efeitos" and 0.0 <= v <= 1.0
         assert round(v * 10) == pytest.approx(v * 10)
 
 
-def test_menu_nao_devolve_volume_com_a_confirmacao_aberta():
-    assert LH.hit_test(LH.mute_button().center, "menu", confirm=True) is None
-
-
-def test_clique_no_menu_ajusta_volume_e_mudo_do_manager():
-    m = audio.install(mk(catalog=CATALOG))
+def test_menu_inicial_nao_tem_painel_de_volume_so_o_botao_de_opcoes():
+    speeds = speed_keys()
+    pontos = [LO.vol_minus(0).center, LO.vol_plus(1).center, LO.vol_bar(0).center]
+    for x in range(0, W, 8):
+        for y in range(0, H, 8):
+            pontos.append((x, y))
+    elems = {LH.hit_test(p, "menu") for p in pontos}
+    assert not {e[0] for e in elems if e} & {"vol", "vol_set", "mute"}
+    assert ("menu_options",) in elems
+    assert speeds  # a tela de Opcoes continua com os controles
     h = hub_com_save()
-    h.click(("vol", "musica", -1))
+    h.click(("menu_options",))
+    assert h.options_requested is True
+
+
+def test_clique_nas_opcoes_ajusta_volume_e_mudo_do_manager(tmp_path):
+    m = audio.install(mk(catalog=CATALOG))
+    s = OptionsScreen(Options(tmp_path / "prefs.json"))
+    s.click(("opt_vol", "musica", -1))
     assert m.volume_of("musica") == pytest.approx(0.6)
-    h.click(("vol", "efeitos", 1))
+    s.click(("opt_vol", "efeitos", 1))
     assert m.volume_of("efeitos") == pytest.approx(0.9)
-    bar = LH.vol_bar(0)
-    h.click(h.hit((bar.x, bar.centery)))
+    bar = LO.vol_bar(0)
+    s.click(s.hit((bar.x, bar.centery)))
     assert m.volume_of("musica") == 0.0
-    h.click(h.hit(LH.mute_button().center))
+    s.click(s.hit(LO.toggle_rect(LO.ROWS.index("mudo")).center))
     assert m.muted is True
-    h.click(("mute",))
+    s.click(("opt_mute",))
     assert m.muted is False
 
 
 @pytest.mark.parametrize("mudo", [False, True])
-def test_render_do_menu_com_painel_de_volume_nao_quebra(mudo):
+def test_render_do_menu_com_audio_mudo_ou_sem_volume_nao_quebra(mudo):
     pygame.init()
     m = audio.install(mk(catalog=CATALOG))
     m.set_muted(mudo)

@@ -6,7 +6,7 @@ da raca, tamanho da ninhada, tempo) vem de `rules.breed` via `breed_cfg`.
 
 Elementos clicaveis do Criatorio:
     ("row", "M"|"F", id)  ("scroll", "M"|"F", +-1)  ("cancel", male_id, female_id)
-    ("start",)  ("back",)  ("ration", id|None)  ("choice", "atk"|"hp", "father"|"mother")
+    ("start",)  ("back",)  ("ration", id|None)  ("choice", "father"|"mother")
 Novidades: ("news_continue",)
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Callable
 
-from core import (BreedOdds, IvChoice, RunAftermath, SaveData, available_cats, breed_odds, breeding_status,
+from core import (BreedOdds, ParentChoice, RunAftermath, SaveData, available_cats, breed_odds, breeding_status,
                   cancel_breed, can_breed, can_start_breed, cat_stats, couples_allowed, get_cat,
                   kennel_slots, kittens_in_basket, occupied, ration_stock, start_breed)
 from core import Cat, Content, Stats, breed_cfg
@@ -65,6 +65,9 @@ class _Base:
     def nature_name(self, cat: Cat) -> str:
         return self.content.natures.get(cat.nature, {}).get("nome", cat.nature)
 
+    def mania_name(self, cat: Cat) -> str:
+        return self.content.manias.get(cat.mania or "", {}).get("nome", "")
+
     def label(self, cat: Cat | None) -> str:
         return _names(self.content, cat)[0] if cat else ""
 
@@ -89,7 +92,7 @@ class BreedController(_Base):
         self.sel: dict[str, str | None] = {"M": None, "F": None}
         self.scroll: dict[str, int] = {"M": 0, "F": 0}
         self.ration: str | None = None                 # uma racao por casal (do estoque)
-        self.choice: tuple[str, str] | None = None     # Racao Escolha: (stat, pai/mae)
+        self.choice: str | None = None              # Racao Escolha: "father" | "mother"
 
     # ------------------------------------------------------------ racao e previa
     def ration_options(self) -> list[tuple[str | None, str, int]]:
@@ -114,8 +117,8 @@ class BreedController(_Base):
         self.ration = None if self.ration == ration_id else ration_id
         self.choice = None
 
-    def iv_choice(self) -> IvChoice | None:
-        return IvChoice(self.choice[0], self.choice[1]) if self.choice else None
+    def parent_choice(self) -> ParentChoice | None:
+        return ParentChoice(self.choice) if self.choice else None
 
     def odds(self) -> BreedOdds | None:
         """Previa de chances do core (`breed_odds`) do casal e da racao escolhidos. Racao Escolha sem
@@ -123,7 +126,7 @@ class BreedController(_Base):
         p = self.pair()
         if p is None:
             return None
-        ration, choice = self.ration, self.iv_choice()
+        ration, choice = self.ration, self.parent_choice()
         if self.needs_choice and choice is None:
             ration = None
         try:
@@ -196,8 +199,8 @@ class BreedController(_Base):
         if self.ration is not None and ration_stock(self.save, self.ration) < 1:
             self.ration, self.choice = None, None            # o estoque acabou (ex.: cancelou e gastou)
         if self.needs_choice and self.choice is None:
-            return False, "Ração Escolha: escolha o IV a fixar e de qual pai."
-        return can_start_breed(self.content, self.save, p[0].id, p[1].id, self.ration, self.iv_choice())
+            return False, "Ração Escolha: escolha de qual pai vem a mania."
+        return can_start_breed(self.content, self.save, p[0].id, p[1].id, self.ration, self.parent_choice())
 
     @property
     def can_start(self) -> bool:
@@ -213,6 +216,14 @@ class BreedController(_Base):
         if p[0].breed == p[1].breed:
             return [(100, f_name)]
         return [(pct, f_name), (100 - pct, m_name)]
+
+    def mania_odds(self, odds: BreedOdds, top: int = 2) -> tuple[list[tuple[str, float]], float]:
+        """(as `top` manias mais provaveis, soma das outras) a partir de `BreedOdds.mania`.
+        So entram no destaque as que passam da chance de uma mania qualquer (sorteio novo)."""
+        ranked = sorted(odds.mania.items(), key=lambda kv: (-kv[1], kv[0]))
+        floor = ranked[-1][1] if len(ranked) > top else 0.0
+        head = [kv for kv in ranked[:top] if kv[1] > floor]
+        return head, max(0.0, sum(odds.mania.values()) - sum(p for _, p in head))
 
     def litter_text(self) -> str:
         lo, hi = self.cfg["litter_min"], self.cfg["litter_max"]
@@ -264,7 +275,7 @@ class BreedController(_Base):
         elif kind == "ration":
             self.pick_ration(elem[1])
         elif kind == "choice":
-            self.choice = None if self.choice == (elem[1], elem[2]) else (elem[1], elem[2])
+            self.choice = None if self.choice == elem[1] else elem[1]
         elif kind == "start":
             self.start()
         elif kind == "cancel":
@@ -283,7 +294,7 @@ class BreedController(_Base):
             return
         m, f = self.pair()
         try:
-            start_breed(self.content, self.save, m.id, f.id, self.ration, self.iv_choice(), enforce_limits=True)
+            start_breed(self.content, self.save, m.id, f.id, self.ration, self.parent_choice(), enforce_limits=True)
         except IllegalAction as e:
             self.say(str(e))
             return
@@ -333,7 +344,8 @@ class NewsController(_Base):
         return f"{n} filhote virou adulto" if n == 1 else f"{n} filhotes viraram adultos"
 
     def grown_labels(self) -> list[str]:
-        return [f"{self.label(c)} ({self.nature_name(c)})" for c in self.grown]
+        return [f"{self.label(c)} ({', '.join(filter(None, (self.nature_name(c), self.mania_name(c))))})"
+                for c in self.grown]
 
     def couple_labels(self) -> list[str]:
         out = []

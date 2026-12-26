@@ -48,6 +48,8 @@ def cat_lines(cp: CatPreview) -> list[Line]:
         out.append((f"-{cp.damage}", C["bad"], "down"))
     if cp.heal:
         out.append((f"+{cp.heal}", C["good"], "up"))
+    if cp.damage >= cp.hp_before > 0 and not cp.dies:      # golpe fatal que nao tira: Sete vidas
+        out.append(("SETE VIDAS", C["warn"], None))
     if cp.hp_after != cp.hp_before and not cp.dies:
         out.append((f"HP {cp.hp_before}>{cp.hp_after}", (255, 255, 255), None))
     if cp.atk_after != cp.atk_before:

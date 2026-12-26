@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "cats": [
     {
       "id": "c-000123",
@@ -7,6 +7,7 @@
       "name": "Mingau",
       "sex": "F",
       "nature": "bravo",
+      "mania": "carente",
       "iv_atk": 4,
       "iv_hp": 2,
       "stage": "adult",
@@ -59,6 +60,7 @@
         "name": "Bolinha",
         "sex": "F",
         "nature": "bravo",
+        "mania": "carente",
         "iv_atk": 4,
         "iv_hp": 2,
         "stage": "kitten",

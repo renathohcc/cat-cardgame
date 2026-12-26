@@ -27,11 +27,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import Cat, Content, load_content, roll_cat  # noqa: E402
+from core import Cat, Content, load_content, roll_cat, roll_mania  # noqa: E402
 from core.adoption import adopt, create_adoption  # noqa: E402
 from core.ai import choose_action  # noqa: E402
 from core.breeding import advance_after_run, can_breed, start_breed  # noqa: E402
 from core.collection import autofill_deck, available_cats, cat_stats, set_deck  # noqa: E402
+from core.content import player_deck_size  # noqa: E402
 from core.duel import apply_action, is_over, new_duel  # noqa: E402
 from core.run import new_run, new_run_from_save  # noqa: E402
 from core.save import SaveData, format_cat_id, new_game, register_dex  # noqa: E402
@@ -110,8 +111,21 @@ def jogar_duelo(duel, rng: Random) -> tuple[str | None, int]:
     return is_over(duel), sum(s.turns_taken for s in duel.sides.values())
 
 
+def tratar_descanso(run) -> None:
+    """Politica fixa do simulador no descanso (status "rest"), sem sorteio: cura se o Lider estiver
+    ferido; senao faz o draft; sem draft, cura. Nunca remove cartas (nao mede a opcao "remover")."""
+    opcoes = run.rest_options
+    if "curar" in opcoes and run.leader_hp < run.leader_hp_max:
+        run.rest_heal()
+    elif "draft" in opcoes:
+        run.rest_draft()
+    else:
+        run.rest_heal()
+
+
 def jogar_run(content: Content, rng: Random, run) -> tuple[str, int]:
-    """Joga uma run inteira com a IA. Mapa e draft escolhidos ao acaso (rng). (resultado, nos vencidos)."""
+    """Joga uma run inteira com a IA. Mapa e draft escolhidos ao acaso (rng); descanso por
+    `tratar_descanso`. (resultado, nos vencidos)."""
     while run.status != "finished":
         if run.status == "map":
             run.choose_node(rng.choice(run.available_nodes())["id"])
@@ -122,15 +136,19 @@ def jogar_run(content: Content, rng: Random, run) -> tuple[str, int]:
                 run.abandon()
             else:
                 run.finish_duel(duel)
+        elif run.status == "rest":
+            tratar_descanso(run)
+        elif run.status == "collar":
+            run.pick_collar(rng.randrange(len(run.collar_options)))
         else:
             run.pick_draft(rng.randrange(len(run.draft_options)))
     return run.result, run.nodes_cleared
 
 
-def deck_perfil(content: Content, rng: Random, perfil: str, n: int = R.DECK) -> list[Cat]:
-    """`n` gatos adultos com IV conforme o perfil: real, '1/1'..'5/5', 'med23' (cada IV 2 ou 3)."""
+def deck_perfil(content: Content, rng: Random, perfil: str, n: int | None = None) -> list[Cat]:
+    """`n` (padrao: deck do jogador, rules.player_deck.cats) gatos adultos com IV conforme o perfil: real, '1/1'..'5/5', 'med23' (cada IV 2 ou 3)."""
     out = []
-    for i in range(n):
+    for i in range(n or player_deck_size(content)):
         c = roll_cat(content, rng)
         if perfil == "med23":
             c = R.with_iv(c, rng.choice((2, 3)), rng.choice((2, 3)))
@@ -145,6 +163,7 @@ def escolher_deck(content: Content, cats: list[Cat], cap: int = 3, score=None) -
     """Deck de um jogador razoavel: maiores ATK*HP finais, no maximo `cap` gatos por raca
     (o cap sobe se faltar raca). Obs.: ate T6.5 o `autofill_deck` do core usava ATK+HP sem limite e rendia bem menos; hoje equivale a esta politica."""
     score = score or (lambda st: st.atk * st.hp)
+    tam = player_deck_size(content)
     ordem = sorted(cats, key=lambda x: (-score(cat_stats(content, x)), x.id))
     for k in range(cap, len(ordem) + 1):
         out: list[Cat] = []
@@ -153,9 +172,9 @@ def escolher_deck(content: Content, cats: list[Cat], cap: int = 3, score=None) -
             if cont[x.breed] < k:
                 out.append(x)
                 cont[x.breed] += 1
-            if len(out) == R.DECK:
+            if len(out) == tam:
                 return out
-    return ordem[: R.DECK]
+    return ordem[:tam]
 
 
 def mapa_hp(cat: Cat, d: int) -> Cat:
@@ -228,7 +247,7 @@ def medir_siames(patch: Patch, seed: int, n: int, n_runs: int) -> dict:
     # runs completas da IA com decks sorteados
     rng = _rng(seed, "siames-run")
     for _ in range(n_runs):
-        cats = R.deck_of(c, rng)
+        cats = R.deck_of(c, rng)[: player_deck_size(c)]
         res, nos = jogar_run(c, rng, new_run(c, rng, cats))
         won = res == "vitoria"
         out["run"] = somar(out["run"], wl(won, 1))
@@ -264,7 +283,7 @@ def render_siames(res: dict[str, dict], c: Content, seeds: list[int], n: int, n_
         for b in breeds:
             cells.append(" / ".join(fmt(r["bins"][b].get(x, wl())) for x in ("0-1", "2-3", "4+")))
         L.append(f"| {k} | " + " | ".join(cells) + " |")
-    L += ["\n### 1.6 Runs completas da IA (deck inicial de 12 sorteados; mapa e draft ao acaso)\n",
+    L += ["\n### 1.6 Runs completas da IA (deck inicial sorteado; mapa, draft e coleira ao acaso)\n",
           "Vitoria da run por numero de copias da raca no deck inicial (0-1 / 2-3 / 4+).\n",
           "| Variante | Run vence (todas) | Nos vencidos (media) | " + " | ".join(nomes) + " |",
           "|---|---|---|" + "---|" * len(breeds)]
@@ -468,7 +487,7 @@ def render_iv(res: dict[str, dict], seeds: list[int], n: int, n_runs: int) -> li
             cells.append(f"{fmt(d['run'])} ({d['nos'] / max(1, d['run']['n']):.1f})")
         L.append(f"| {k} | {R.pct(p55(c))} | " + " | ".join(cells) + " |")
     pp = ("med23", "real", "4/4", "5/5")
-    L += ["\n### 3.4 Colecao de 30 gatos do perfil, deck de 12 escolhido pelo jogador (ATK*HP, no maximo 3 por raca)\n",
+    L += ["\n### 3.4 Colecao de 30 gatos do perfil, deck escolhido pelo jogador (ATK*HP, no maximo 3 por raca)\n",
           "Mesmas runs da IA (mapa e draft ao acaso). Vitoria da run (nos vencidos em media).\n",
           "| Variante | " + " | ".join(pp) + " |", "|---|" + "---|" * len(pp)]
     for k, r in res.items():
@@ -513,6 +532,20 @@ def _iv_filhote(rng: Random, m: int, f: int, mut: float, melhor: bool) -> int:
     return iv
 
 
+def _mania_filhote(content: Content, rng: Random, male: Cat, female: Cat) -> str | None:
+    """Heranca de rules.manias (mae, pai ou nova entre todas), sem Racao."""
+    if not content.manias:
+        return None
+    cfg, roll = content.rules["manias"], rng.random()
+    if roll < cfg["mother_chance"]:
+        herdada = female.mania
+    elif roll < cfg["mother_chance"] + cfg["father_chance"]:
+        herdada = male.mania
+    else:
+        herdada = None
+    return herdada or roll_mania(content, rng)
+
+
 def nascer_emulado(content: Content, save: SaveData, rng: Random, male: Cat, female: Cat,
                    melhor: bool) -> list[Cat]:
     """Ninhada com a regra do core (mesma ordem de sorteios), com opcao 'IV do melhor pai'."""
@@ -528,7 +561,8 @@ def nascer_emulado(content: Content, save: SaveData, rng: Random, male: Cat, fem
         ih = _iv_filhote(rng, male.iv_hp, female.iv_hp, cfg["mutation_chance"], melhor)
         cat = Cat(id=format_cat_id(save.next_cat_id), breed=breed, sex=sex, nature=nature,
                   iv_atk=ia, iv_hp=ih, stage="kitten", rest_runs_left=0, runs_as_kitten=0,
-                  generation=geracao, parents=[male.id, female.id])
+                  generation=geracao, parents=[male.id, female.id],
+                  mania=_mania_filhote(content, rng, male, female))
         save.next_cat_id += 1
         save.cats.append(cat)
         register_dex(save, cat)
@@ -689,10 +723,11 @@ def tabela_adocao() -> list[str]:
 
 def render_breed(res: dict[tuple[str, str], dict], seeds: list[int], jogadores: int, n_runs: int,
                  deck: str = "razoavel") -> list[str]:
+    tam = player_deck_size(load_content(ROOT / "data"))
     pol = ("maior ATK*HP final com no maximo 3 gatos por raca (jogador razoavel)" if deck == "razoavel"
            else "`autofill_deck` do core (maior ATK*HP final, max 3 por raca)")
     L = [f"## Tema 4: gato perfeito por breed (seeds {seeds}, {jogadores} jogadores por seed, {n_runs} runs cada)\n",
-         "Modelo: jogador novo (12 gatos sorteados) joga runs completas da IA (mapa e draft ao acaso), adota todos os gatos "
+         "Modelo: jogador novo (12 gatos na colecao) joga runs completas da IA (mapa e draft ao acaso), adota todos os gatos "
          f"oferecidos e monta o deck pelo {pol}. Estrategias: **nenhuma** = nunca faz "
          "breed (so adocao); **simples** = um casal por vez, o macho e a femea de maior soma de IV; **otima** = ate 3 casais ao "
          "mesmo tempo, escolhidos por P(filhote 5/5) e soma esperada. Nada e doado. Pais saem do deck durante o breed (como no jogo). "
@@ -704,9 +739,9 @@ def render_breed(res: dict[tuple[str, str], dict], seeds: list[int], jogadores: 
         L += [f"\n### 4.{2 * i + 1} Estrategia {estr}\n",
               "Colunas: jogadores com o 1o 5/5 de qualquer origem ate a run 30 / 100 e mediana da run; idem so por adocao (inclui os gatos "
               "iniciais); 1o par de pais 5/5 (macho e femea adultos) ate 30 / 100 e mediana; 5/5 nascidos de breed ate 100; "
-              "deck inteiro de 12 gatos 5/5 (ate 100 e mediana); media de gatos 5/5 e de gatos na colecao na run 100.\n",
+              "deck inteiro so de gatos 5/5 (ate 100 e mediana); media de gatos 5/5 e de gatos na colecao na run 100.\n",
               "| Variante | 1o 5/5: ate 30 | ate 100 | mediana | so adocao: ate 30 | ate 100 | par 5/5: ate 30 | ate 100 | mediana | "
-              "por breed (100) | deck 12x5/5: ate 100 | mediana | 5/5 medios (100) | gatos (100) |",
+              "por breed (100) | deck todo 5/5: ate 100 | mediana | 5/5 medios (100) | gatos (100) |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for k in VAR_BREED:
             r = res.get((k, estr))
@@ -714,7 +749,7 @@ def render_breed(res: dict[tuple[str, str], dict], seeds: list[int], jogadores: 
                 continue
             jg = r["jog"]
             pr = lambda key: [j["primeiro"][key] for j in jg]  # noqa: E731
-            d12 = [next((i + 1 for i, v in enumerate(j["hist"]["deck55"]) if v >= R.DECK), None) for j in jg]
+            d12 = [next((i + 1 for i, v in enumerate(j["hist"]["deck55"]) if v >= tam), None) for j in jg]
             L.append(f"| {k} | {R.pct(_pct_ate(pr('p55'), 30))} | {R.pct(_pct_ate(pr('p55'), 100))} | {_med(pr('p55'))} "
                      f"| {R.pct(_pct_ate(pr('p55_adocao'), 30))} | {R.pct(_pct_ate(pr('p55_adocao'), 100))} "
                      f"| {R.pct(_pct_ate(pr('par55'), 30))} | {R.pct(_pct_ate(pr('par55'), 100))} | {_med(pr('par55'))} "
@@ -733,12 +768,12 @@ def render_breed(res: dict[tuple[str, str], dict], seeds: list[int], jogadores: 
     for r in res.values():
         for j in r["jog"]:
             for w, d in zip(j["hist"]["win"], j["hist"]["deck55"]):
-                k = "0-2" if d <= 2 else ("3-7" if d <= 7 else ("8-11" if d <= 11 else "12"))
+                k = "0-2" if d <= 2 else ("3-5" if d <= 5 else ("6-7" if d < tam else "todos"))
                 bins[k] = somar(bins.get(k, wl()), wl(w, 1))
     L += ["\n### 4.9 Efeito do 5/5 na dificuldade (todas as variantes e estrategias juntas)\n",
-          "Vitoria da run por numero de gatos 5/5 no deck de 12 daquela run. Confunde: quem tem muitos 5/5 joga mais runs.\n",
+          "Vitoria da run por numero de gatos 5/5 no deck daquela run. Confunde: quem tem muitos 5/5 joga mais runs.\n",
           "| Gatos 5/5 no deck | Runs | Vitoria da run |", "|---|---|---|"]
-    for k in ("0-2", "3-7", "8-11", "12"):
+    for k in ("0-2", "3-5", "6-7", "todos"):
         if k in bins:
             L.append(f"| {k} | {bins[k]['n']} | {fmt(bins[k])} |")
     return L
@@ -747,7 +782,7 @@ def render_breed(res: dict[tuple[str, str], dict], seeds: list[int], jogadores: 
 # ------------------------------------------------------------------ tema 5: politica de deck
 VAR_DECK: dict[str, tuple[str, Any]] = {
     "autofill-core": ("`autofill_deck` do core (hoje: maior ATK*HP finais, max 3 por raca, igual a atk*hp-cap3)", ("autofill", 12)),
-    "aleatorio": ("12 gatos da colecao ao acaso", ("aleatorio", 12)),
+    "aleatorio": ("gatos da colecao ao acaso", ("aleatorio", 12)),
     "atk+hp-cap3": ("maior ATK+HP, no maximo 3 por raca", (lambda st: st.atk + st.hp, 3)),
     "2atk+hp-livre": ("maior 2xATK+HP, sem limite por raca", (lambda st: 2 * st.atk + st.hp, 12)),
     "atk*hp-livre": ("maior ATK*HP, sem limite por raca", (None, 12)),
@@ -763,7 +798,7 @@ def _montar(content: Content, pool: list[Cat], pol: Any, rng: Random) -> list[Ca
         by = {c.id: c for c in pool}
         return [by[i] for i in autofill_deck(content, save, [])]
     if pol[0] == "aleatorio":
-        return rng.sample(pool, R.DECK)
+        return rng.sample(pool, player_deck_size(content))
     return escolher_deck(content, pool, pol[1], pol[0])
 
 
@@ -783,8 +818,8 @@ def medir_deck(chave: str, seed: int, n_runs: int) -> dict:
 
 
 def render_deck(res: dict[str, dict], seeds: list[int], n_runs: int) -> list[str]:
-    L = [f"## Tema 5: como o deck de 12 e montado (seeds {seeds}, {n_runs} runs por celula por seed)" + "\n",
-         "Coleção de 30 gatos do perfil (med23 = cada IV 2 ou 3; real = pesos atuais; 5/5), deck de 12 escolhido pela política, "
+    L = [f"## Tema 5: como o deck e montado (seeds {seeds}, {n_runs} runs por celula por seed)" + "\n",
+         "Coleção de 30 gatos do perfil (med23 = cada IV 2 ou 3; real = pesos atuais; 5/5), deck escolhido pela política, "
          "run completa da IA (mapa e draft ao acaso). Vitória da run (nós vencidos em média)." + "\n",
          "| Politica | med23 | real | 5/5 |", "|---|---|---|---|"]
     for k, r in res.items():

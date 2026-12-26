@@ -98,7 +98,7 @@ def button(surf: pygame.Surface, r: pygame.Rect, label: str, mouse, enabled: boo
         sc -= 1
     ty = r.y + (r.h - font.CAP_H * sc) // 2 + off
     col = C["dim"] if st == "disabled" else WHITE
-    font.draw(surf, font.fit(label, r.w - 8, sc), r.centerx, ty, col, sc, "center")
+    font.draw_box(surf, label, r.centerx, ty, col, r.w - 6, 1, sc, "center")
 
 
 def chip(surf: pygame.Surface, x: int, y: int, fill, txt: str, color=WHITE, scale: int = 1,
@@ -249,10 +249,14 @@ def toast(surf: pygame.Surface, t, y: int = H - 44) -> None:
     fill, col = {"error": ((100, 36, 40), (255, 190, 190)), "warn": ((110, 84, 20), (255, 230, 150)),
                  "info": ((36, 64, 100), (200, 225, 255))}[t.kind]
     w = min(W - 120, max(360, font.width(t.text, 1) + 40))
-    m = pygame.Rect((W - w) // 2, y, w, 34)
+    lines = font.box_lines(t.text, w - 16, 2)
+    m = pygame.Rect((W - w) // 2, y, w, 34 + 13 * (len(lines) - 1))
+    m.bottom = min(m.bottom, H - 2)
     pygame.draw.rect(surf, fill, m, border_radius=6)
     pygame.draw.rect(surf, col, m, 2, border_radius=6)
-    font.draw(surf, font.fit(t.text, m.w - 16), m.centerx, m.y + (m.h - font.CAP_H) // 2, col, 1, "center")
+    top = m.y + (m.h - font.CAP_H - 13 * (len(lines) - 1)) // 2
+    for k, ln in enumerate(lines):
+        font.draw_box(surf, ln, m.centerx, top + 13 * k, col, m.w - 16, align="center")
 
 
 def dim_screen(surf: pygame.Surface, alpha: int = 190) -> None:
@@ -308,24 +312,6 @@ def volume_bar(surf: pygame.Surface, r: pygame.Rect, value: float, on: bool = Tr
     if fill.w > 0:
         pygame.draw.rect(surf, C["good"] if on else C["dim"], fill, border_radius=3)
     pygame.draw.rect(surf, EDGE, r, 2, border_radius=4)
-
-
-def volume_panel(surf: pygame.Surface, mouse) -> None:
-    """Controles de volume do menu: Musica e Efeitos (-/+ em passos de 10%) e botao de mudo."""
-    from ui import layout_hub as LH
-    mgr = audio.manager()
-    panel(surf, LH.volume_panel(), alpha=170)
-    for i, which in enumerate(LH.VOL_ROWS):
-        y = LH.vol_row_y(i)
-        v = mgr.volume_of(which)
-        font.draw(surf, which.upper(), LH.volume_panel().x + 12, y + (26 - font.CAP_H) // 2, C["text"], 1)
-        button(surf, LH.vol_minus(i), "-", mouse, v > 0, scale=2)
-        volume_bar(surf, LH.vol_bar(i), v, not mgr.muted)
-        button(surf, LH.vol_plus(i), "+", mouse, v < 1, scale=2)
-        font.draw(surf, f"{round(v * 100)}%", LH.vol_plus(i).right + 10, y + (26 - font.CAP_H) // 2,
-                  C["dim"] if mgr.muted else C["text"], 1)
-    r = LH.mute_button()
-    button(surf, r, "MUDO (M)" if mgr.muted else "SOM (M)", mouse, True, base=(150, 60, 60) if mgr.muted else None)
 
 
 def mute_badge(surf: pygame.Surface) -> None:

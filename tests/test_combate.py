@@ -109,20 +109,20 @@ def test_quem_comeca_ataca_a_partir_do_segundo_turno(content):
 
 
 def test_primeiro_turno_ainda_permite_jogar_gato(content):
-    # Energia do 1o turno de quem comeca = 1 (CONTRATOS 1.4, decisao de 2026-10-27): gato de custo 1.
-    d = duel(content, first_turn=True, player_hand=[mk(1, 1, cost=1)])
-    assert d.sides["player"].energy == 1
+    # Energia do 1o turno de quem comeca = 2 (decisao do Renatho, 2026-12-24).
+    d = duel(content, first_turn=True, player_hand=[mk(1, 1, cost=2)])
+    assert d.sides["player"].energy == 2
     assert PlayCat(0, 0) in legal_actions(d)
 
 
-def test_primeiro_turno_nao_permite_gato_de_custo_2(content):
-    d = duel(content, first_turn=True, player_hand=[mk(1, 1, cost=2)])
+def test_primeiro_turno_nao_permite_gato_de_custo_3(content):
+    d = duel(content, first_turn=True, player_hand=[mk(1, 1, cost=3)])
     assert PlayCat(0, 0) not in legal_actions(d)
 
 
 # ---------------------------------------------------------------- energia
-# Curvas (GDD, Energia; CONTRATOS 1.4): 1o jogador 1, 3, 4, 5... ; 2o jogador
-# 2, 3, 4... ; teto 7.
+# Curvas (decisao do Renatho, 2026-12-24; o GDD ainda traz a antiga): quem comeca
+# 2, 3, 4...; o outro 3, 4, 5...; +1 por turno, teto 7.
 def _energias(eventos, lado):
     return [e.energy for e in eventos if isinstance(e, TurnStarted) and e.side == lado]
 
@@ -139,35 +139,36 @@ def _joga_ate_turnos(d, turnos):
     return eventos
 
 
-def test_energia_do_primeiro_jogador_1_3_4_teto_7(content):
+def test_energia_de_quem_comeca_vai_de_2_ate_o_teto_7(content):
     d = new_duel(content, Random(5), deck_spec(content, 1), deck_spec(content, 2), player_first=True)
     eventos = _joga_ate_turnos(d, 14)
     energias = _energias(eventos, "player")
-    assert energias[:7] == [1, 3, 4, 5, 6, 7, 7]
-    assert energias == [1] + [min(7, 2 + i) for i in range(1, len(energias))]
+    assert energias[:7] == [2, 3, 4, 5, 6, 7, 7]
+    assert energias == [min(7, 2 + i) for i in range(len(energias))]
     assert max(energias) == 7
 
 
-def test_energia_do_segundo_jogador_2_3_4_teto_7(content):
+def test_energia_do_segundo_jogador_vai_de_3_ate_o_teto_7(content):
     d = new_duel(content, Random(5), deck_spec(content, 1), deck_spec(content, 2), player_first=True)
     eventos = _joga_ate_turnos(d, 14)
     energias = _energias(eventos, "enemy")
-    assert energias[:7] == [2, 3, 4, 5, 6, 7, 7]
-    assert energias == [min(7, 2 + i) for i in range(len(energias))]
+    assert energias[:7] == [3, 4, 5, 6, 7, 7, 7]
+    assert energias == [min(7, 3 + i) for i in range(len(energias))]
 
 
-def test_segundo_jogador_comeca_com_energia_2_e_o_primeiro_com_1(content):
+def test_quem_comeca_tem_2_e_o_outro_3_no_primeiro_turno(content):
     d = new_duel(content, Random(5), deck_spec(content, 1), deck_spec(content, 2), player_first=False)
     eventos = list(d.log) + apply_action(d, EndTurn())
-    assert [e.energy for e in eventos if isinstance(e, TurnStarted)][:2] == [1, 2]
+    assert [(e.side, e.energy) for e in eventos if isinstance(e, TurnStarted)][:2] == [
+        ("enemy", 2), ("player", 3)]
 
 
 def test_energia_reinicia_a_cada_turno_e_nao_acumula(content):
     d = new_duel(content, Random(5), deck_spec(content, 1), deck_spec(content, 2), player_first=True)
-    assert d.sides["player"].energy == 1
+    assert d.sides["player"].energy == 2
     apply_action(d, EndTurn())
     apply_action(d, EndTurn())
-    assert d.sides["player"].energy == 3  # nao 1+gasto: reinicia na curva 1, 3, 4...
+    assert d.sides["player"].energy == 3  # nao 2+sobra: reinicia na curva
 
 
 def test_energia_nao_gasta_nao_acumula(content):
@@ -175,28 +176,7 @@ def test_energia_nao_gasta_nao_acumula(content):
     for _ in range(3):
         apply_action(d, EndTurn())
         apply_action(d, EndTurn())
-    assert d.sides["player"].energy == 5  # 4o turno do 1o jogador: 1, 3, 4, 5
-
-
-def test_nada_de_energia_1_no_segundo_turno_do_primeiro_jogador(content):
-    for seed in range(10):
-        d = new_duel(content, Random(seed), deck_spec(content, 1), deck_spec(content, 2))
-        primeiro = d.first_side
-        eventos = list(d.log)
-        for _ in range(6):
-            eventos += apply_action(d, EndTurn())
-        energias = _energias(eventos, primeiro)
-        assert energias[0] == 1 and energias[1] == 3 and 1 not in energias[1:]
-
-
-def test_segundo_jogador_nao_e_afetado_pela_chave(content):
-    for seed in range(10):
-        d = new_duel(content, Random(seed), deck_spec(content, 1), deck_spec(content, 2))
-        outro = "enemy" if d.first_side == "player" else "player"
-        eventos = list(d.log)
-        for _ in range(8):
-            eventos += apply_action(d, EndTurn())
-        assert _energias(eventos, outro)[:3] == [2, 3, 4]
+    assert d.sides["player"].energy == 5  # 4o turno de quem comeca: 2, 3, 4, 5
 
 
 def test_jogar_gato_gasta_energia_igual_ao_custo(content):
@@ -474,26 +454,34 @@ def test_segundo_jogador_pode_atacar_no_seu_primeiro_turno(content):
     assert d.sides["player"].leader_hp == 19
 
 
-# ---------------------------------------------------------------- chave first_player_energy_start
-def _sem_chave(content):
+# ---------------------------------------------------------------- chaves de energia inicial
+def _sem_chaves(content, *chaves):
     c = copy.deepcopy(content)
-    c.rules["duel"].pop("first_player_energy_start", None)
+    for k in chaves:
+        c.rules["duel"].pop(k, None)
     return c
 
 
-def test_chave_ausente_vale_energy_start_para_os_dois(content):
-    c = _sem_chave(content)
-    assert "first_player_energy_start" not in c.rules["duel"]
-    for primeiro in (True, False):
-        d = new_duel(c, Random(5), deck_spec(c, 1), deck_spec(c, 2), player_first=primeiro)
-        eventos = list(d.log)
-        for _ in range(8):
-            eventos += apply_action(d, EndTurn())
-        for lado in ("player", "enemy"):
-            assert _energias(eventos, lado)[:4] == [2, 3, 4, 5]
+def _curvas(c, primeiro_e_o_jogador: bool, seed: int = 5):
+    d = new_duel(c, Random(seed), deck_spec(c, 1), deck_spec(c, 2), player_first=primeiro_e_o_jogador)
+    eventos = _joga_ate_turnos(d, 12)
+    primeiro, outro = ("player", "enemy") if primeiro_e_o_jogador else ("enemy", "player")
+    return _energias(eventos, primeiro)[:6], _energias(eventos, outro)[:6]
 
 
-def test_chave_vale_para_quem_ganhou_o_dado_nos_dois_sorteios(content):
+@pytest.mark.parametrize("comeca_jogador", [True, False])
+def test_chaves_ausentes_valem_energy_start_para_os_dois(content, comeca_jogador):
+    c = _sem_chaves(content, "first_player_energy_start", "second_player_energy_start")
+    assert _curvas(c, comeca_jogador) == ([2, 3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7])
+
+
+@pytest.mark.parametrize("comeca_jogador", [True, False])
+def test_chave_do_segundo_ausente_vale_energy_start_para_ele(content, comeca_jogador):
+    c = _sem_chaves(content, "second_player_energy_start")
+    assert _curvas(c, comeca_jogador)[1] == [2, 3, 4, 5, 6, 7]
+
+
+def test_energia_inicial_acompanha_quem_ganhou_o_dado(content):
     vistos = {}
     for seed in range(40):
         d = new_duel(content, Random(seed), deck_spec(content, 1), deck_spec(content, 2))
@@ -504,7 +492,7 @@ def test_chave_vale_para_quem_ganhou_o_dado_nos_dois_sorteios(content):
     for primeiro, seed in vistos.items():
         outro = "enemy" if primeiro == "player" else "player"
         d = new_duel(content, Random(seed), deck_spec(content, 1), deck_spec(content, 2))
-        assert d.sides[primeiro].energy == 1
+        assert d.sides[primeiro].energy == 2
         eventos = list(d.log) + apply_action(d, EndTurn())
-        assert _energias(eventos, primeiro)[0] == 1
-        assert _energias(eventos, outro)[0] == 2
+        assert _energias(eventos, primeiro)[0] == 2
+        assert _energias(eventos, outro)[0] == 3

@@ -12,11 +12,14 @@ from typing import Callable, TextIO
 
 from core import load_content, roll_cat
 from core.ai import choose_action
-from core.duel import apply_action, legal_actions, new_duel, view
+from core.content import player_deck_size, player_tricks
+from core.duel import (apply_action, card_cost, card_from_effect, card_from_special,
+                       legal_actions, new_duel, view)
 from core.types import (
     Attack, Attacked, CatDied, CatPlayed, Cat, Content, DamageDealt, Deadlock,
     DeckSpec, DiceRolled, Drew, DrawSkipped, Duel, DuelEnded, EndTurn, Event,
     Healed, IllegalAction, LeaderDamaged, PlayCat, TurnStarted, FieldCat, Card,
+    AtkReduced, CatMoved, CatSurvived, ManiaTriggered,
 )
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -42,12 +45,16 @@ class Roster:
 
 def build_deck(content: Content, rng: Random, prefix: str, roster: Roster) -> DeckSpec:
     cats = []
-    for i in range(content.rules["duel"]["deck_size"]):
+    mine = prefix == "p"
+    for i in range(player_deck_size(content) if mine else content.rules["duel"]["deck_size"]):
         cat = roll_cat(content, rng)
         cat.id = f"{prefix}{i + 1}"
         roster.cats[cat.id] = cat
         cats.append(cat)
-    return DeckSpec(cats=cats)
+    cards = [card_from_special(content, c) if c in content.specials
+             else card_from_effect(content, c)
+             for c in (player_tricks(content) if mine else [])]
+    return DeckSpec(cats=cats, cards=cards)
 
 
 def stars(n: int) -> str:
@@ -68,6 +75,9 @@ def _field_line(content: Content, slot: int, fc: FieldCat | None, mine: bool,
     parts = [f"  [{slot + 1}] {fc.card.name}  ATK {fc.atk}  HP {fc.hp}/{fc.hp_max}"]
     if kws:
         parts.append(f"<{kws}>")
+    if fc.card.mania:
+        state = " (na caixa)" if fc.boxed else " (dormindo)" if fc.asleep else ""
+        parts.append(f"[{content.manias[fc.card.mania]['nome']}{state}]")
     if taunt:
         parts.append("<<< PROVOCAR >>>")
     if mine:
@@ -85,6 +95,8 @@ def _hand_line(content: Content, idx: int, card: Card, roster: Roster | None,
     if cat is not None:
         nat = content.natures[cat.nature]["nome"]
         line += (f"  ATK {stars(cat.iv_atk)} HP {stars(cat.iv_hp)}  {nat} {SEXO.get(cat.sex, cat.sex)}")
+    if card.mania:
+        line += f"  [{content.manias[card.mania]['nome']}]"
     if card.cost > energy:
         line += "  (energia insuficiente)"
     return line
@@ -151,7 +163,18 @@ def narrate(duel: Duel, ev: Event, hidden_draw: str | None = "enemy") -> str | N
     if isinstance(ev, DamageDealt):
         return f"  {ev.amount} de dano no gato do slot {ev.slot + 1} de {NAMES[ev.side]} (HP {ev.hp_left})."
     if isinstance(ev, Healed):
-        return f"  Robusto: gato do slot {ev.slot + 1} de {NAMES[ev.side]} curou {ev.amount} (HP {ev.hp_left})."
+        return f"  Cura: gato do slot {ev.slot + 1} de {NAMES[ev.side]} curou {ev.amount} (HP {ev.hp_left})."
+    if isinstance(ev, ManiaTriggered):
+        name = duel.content.manias[ev.mania]["nome"]
+        return f"  Mania {name}: slot {ev.slot + 1} de {NAMES[ev.side]}."
+    if isinstance(ev, CatMoved):
+        return (f"  Gato de {NAMES[ev.side]} correu do slot {ev.from_slot + 1} "
+                f"para o {ev.to_slot + 1}.")
+    if isinstance(ev, CatSurvived):
+        return f"  Gato do slot {ev.slot + 1} de {NAMES[ev.side]} ficou com {ev.hp_left} HP."
+    if isinstance(ev, AtkReduced):
+        return (f"  Gato do slot {ev.slot + 1} de {NAMES[ev.side]} perdeu {ev.amount} de ATK "
+                f"(ATK {ev.atk}).")
     if isinstance(ev, CatDied):
         return f"  {ev.card.name} de {NAMES[ev.side]} morreu."
     if isinstance(ev, LeaderDamaged):
@@ -195,8 +218,9 @@ def parse_command(duel: Duel, line: str) -> tuple[str, object]:
         if me.field[slot] is not None:
             return "error", f"O slot {slot + 1} está ocupado."
         card = me.hand[hi]
-        if card.cost > me.energy:
-            return "error", f"Energia insuficiente: {card.name} custa {card.cost}, você tem {me.energy}."
+        cost = card_cost(duel, duel.turn_side, card)
+        if cost > me.energy:
+            return "error", f"Energia insuficiente: {card.name} custa {cost}, você tem {me.energy}."
         return "action", PlayCat(hi, slot)
     if cmd == "a":
         if len(args) != 2:

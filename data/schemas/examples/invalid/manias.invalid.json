@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "manias": [
+    {
+      "id": "derruba-copos",
+      "nome": "Derruba-copos",
+      "texto": "Ao entrar, causa 1 de dano no gato da frente, se houver um.",
+      "params": {
+        "chave_errada": 1
+      }
+    },
+    {
+      "id": "carente",
+      "nome": "Carente",
+      "texto": "Tem +2 ATK enquanto há vizinhos dos dois lados.",
+      "params": {
+        "atk": 2
+      }
+    },
+    {
+      "id": "antissocial",
+      "nome": "Antissocial",
+      "texto": "Tem +1 ATK e +1 HP enquanto não há nenhum vizinho.",
+      "params": {
+        "atk": 1,
+        "hp": 1
+      }
+    },
+    {
+      "id": "dorminhoco",
+      "nome": "Dorminhoco",
+      "texto": "Dorme na primeira vez que poderia atacar, e o primeiro ataque depois disso tem +3 ATK.",
+      "params": {
+        "atk": 3
+      }
+    },
+    {
+      "id": "ladrao-de-sache",
+      "nome": "Ladrão de sachê",
+      "texto": "Ao derrotar um gato atacando, compra 1 carta.",
+      "params": {
+        "cartas": 1
+      }
+    },
+    {
+      "id": "ciumento",
+      "nome": "Ciumento",
+      "texto": "Ganha +1 ATK até o fim do duelo cada vez que outro aliado é curado.",
+      "params": {
+        "atk": 1
+      }
+    },
+    {
+      "id": "sete-vidas",
+      "nome": "Sete vidas",
+      "texto": "Uma vez por duelo, em vez de sair, fica com 1 HP e perde 2 ATK (mínimo 1).",
+      "params": {
+        "hp": 1,
+        "vezes": 1,
+        "atk_perda": 2,
+        "atk_min": 1
+      }
+    },
+    {
+      "id": "zoomies",
+      "nome": "Zoomies",
+      "texto": "No fim do seu turno, corre para um espaço vazio sorteado e dá +1 ATK aos novos vizinhos até o fim do seu próximo turno.",
+      "params": {
+        "atk": 1
+      }
+    },
+    {
+      "id": "amassa-paozinho",
+      "nome": "Amassa-pãozinho",
+      "texto": "No fim do seu turno, cura 1 HP de cada vizinho.",
+      "params": {
+        "cura": 1
+      }
+    },
+    {
+      "id": "territorial",
+      "nome": "Territorial",
+      "texto": "Tem +2 ATK ao atacar o gato da frente.",
+      "params": {
+        "atk": 2
+      }
+    },
+    {
+      "id": "fa-de-caixa",
+      "nome": "Fã de caixa",
+      "texto": "Até seu próximo turno, não pode ser alvo de ataque nem de efeito. Derruba-copos ainda o atinge.",
+      "params": {}
+    },
+    {
+      "id": "miado-das-tres",
+      "nome": "Miado das três",
+      "texto": "Ao entrar, dá +2 ATK aos vizinhos neste turno.",
+      "params": {
+        "atk": 2
+      }
+    }
+  ]
+}

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pygame
 
-from ui import sprites
+from ui import mania, sprites
 
 SIZE = 16
 OUT = (40, 28, 48)                 # contorno escuro dos icones pintados
@@ -64,7 +64,9 @@ _CODED = {"skull": _skull, "attack": _sword, "damage": _burst, "heal": _cross}
 
 
 def get(name: str, scale: int = 1) -> pygame.Surface | None:
-    """Icone `name` (skull | attack | damage | heal | shield | buff) em `scale`x (inteiro)."""
+    """Icone `name` (skull | attack | damage | heal | shield | buff | mania-<id>) em `scale`x."""
+    if name.startswith("mania-"):
+        return mania.icon(name.removeprefix("mania-"), scale)
     key = (name, scale)
     if key in _cache:
         return _cache[key]

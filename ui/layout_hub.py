@@ -9,57 +9,21 @@ from ui.theme import W
 MENU_ITEMS = ("continue", "new_game", "quit")
 
 
+def _menu_slot(slot: int) -> pygame.Rect:
+    return pygame.Rect(W // 2 - 150, 204 + slot * 60, 300, 52)
+
+
 def menu_button(i: int) -> pygame.Rect:
-    return pygame.Rect(W // 2 - 150, 250 + i * 66, 300, 54)
+    """Botao do item MENU_ITEMS[i]; "sair" fica abaixo de Opcoes."""
+    return _menu_slot(3 if MENU_ITEMS[i] == "quit" else i)
 
 
 def options_button() -> pygame.Rect:
-    return pygame.Rect(W - 200, 40, 180, 38)
+    return _menu_slot(2)
 
 
 def menu_info_rect() -> pygame.Rect:
     return pygame.Rect(W // 2 - 300, 444, 600, 64)
-
-
-# volume (menu): duas linhas (-/+ e barra) mais o botao de mudo
-VOL_ROWS = ("musica", "efeitos")
-
-
-def volume_panel() -> pygame.Rect:
-    return pygame.Rect(W // 2 - 240, 168, 480, 72)
-
-
-def vol_row_y(i: int) -> int:
-    return volume_panel().y + 8 + i * 30
-
-
-def vol_minus(i: int) -> pygame.Rect:
-    return pygame.Rect(volume_panel().x + 104, vol_row_y(i), 26, 26)
-
-
-def vol_bar(i: int) -> pygame.Rect:
-    return pygame.Rect(volume_panel().x + 136, vol_row_y(i), 140, 26)
-
-
-def vol_plus(i: int) -> pygame.Rect:
-    return pygame.Rect(volume_panel().x + 282, vol_row_y(i), 26, 26)
-
-
-def mute_button() -> pygame.Rect:
-    p = volume_panel()
-    return pygame.Rect(p.x + 372, p.y + 8, p.w - 382, 56)
-
-
-def vol_hit(pos: tuple[int, int]) -> tuple | None:
-    for i, which in enumerate(VOL_ROWS):
-        if vol_minus(i).collidepoint(pos):
-            return ("vol", which, -1)
-        if vol_plus(i).collidepoint(pos):
-            return ("vol", which, 1)
-        bar = vol_bar(i)
-        if bar.collidepoint(pos):
-            return ("vol_set", which, round(10 * (pos[0] - bar.x) / (bar.w - 1)) / 10)
-    return ("mute",) if mute_button().collidepoint(pos) else None
 
 
 def confirm_panel() -> pygame.Rect:
@@ -79,12 +43,24 @@ LIST_X, ROW_W = 12, 610
 
 # colunas: deslocamento x relativo ao inicio da linha
 COL_CHECK, COL_SPRITE, COL_NAME, COL_SEX, COL_INFO = 6, 26, 62, 196, 222
-COL_IV_ATK, COL_IV_HP, COL_STATS, COL_STATE = 328, 398, 462, 540
-NAME_W, INFO_W, STATE_W = 130, 100, 64
+COL_IV_ATK, COL_IV_HP, COL_STATS, COL_STATE = 326, 394, 454, 546
+COL_MANIA = 508                  # centro do icone da mania
+NAME_W, INFO_W, STATE_W = 130, 100, 60
 
 
 def row_rect(i: int) -> pygame.Rect:
     return pygame.Rect(LIST_X, ROW_Y0 + i * ROW_H, ROW_W, ROW_H - 2)
+
+
+def row_mania_rect(i: int) -> pygame.Rect:
+    """Area do icone da mania na linha (tooltip)."""
+    r = row_rect(i)
+    return pygame.Rect(r.x + COL_MANIA - 10, r.centery - 10, 20, 20)
+
+
+def trick_rect(i: int) -> pygame.Rect:
+    """Truques fixos da run, sob a lista (4 lado a lado)."""
+    return pygame.Rect(LIST_X + i * 153, 514, 150, 22)
 
 
 def scroll_up_rect() -> pygame.Rect:
@@ -114,7 +90,7 @@ def filter_button() -> pygame.Rect:
 
 
 def detail_panel() -> pygame.Rect:
-    return pygame.Rect(662, 56, 286, 312)
+    return pygame.Rect(662, 56, 286, 332)
 
 
 def rename_button(d: pygame.Rect | None = None) -> pygame.Rect:
@@ -138,11 +114,11 @@ def donate_buttons() -> dict[str, pygame.Rect]:
 
 
 def action_buttons() -> dict[str, pygame.Rect]:
-    return {"complete": pygame.Rect(662, 376, 139, 32),
-            "clear": pygame.Rect(809, 376, 139, 32),
-            "start": pygame.Rect(662, 414, 286, 46),
-            "back": pygame.Rect(662, 468, 139, 32),
-            "breed": pygame.Rect(809, 468, 139, 32)}
+    return {"complete": pygame.Rect(662, 394, 139, 30),
+            "clear": pygame.Rect(809, 394, 139, 30),
+            "start": pygame.Rect(662, 430, 286, 46),
+            "back": pygame.Rect(662, 484, 139, 32),
+            "breed": pygame.Rect(809, 484, 139, 32)}
 
 
 # ------------------------------------------------------------------ renomear
@@ -171,7 +147,7 @@ ADOPT_PER_PAGE = 4
 
 
 def adopt_card(i: int) -> pygame.Rect:
-    return pygame.Rect(16 + i * 232, 84, 220, 400)
+    return pygame.Rect(16 + i * 232, 84, 220, 406)
 
 
 def adopt_buttons(i: int) -> dict[str, pygame.Rect]:
@@ -219,7 +195,7 @@ def hit_test(pos: tuple[int, int], mode: str, *, rows: list[str] | None = None,
                 return ("menu", item)
         if options_button().collidepoint(pos):
             return ("menu_options",)
-        return vol_hit(pos)
+        return None
     elif mode == "colecao":
         if rename:
             for name, r in rename_buttons().items():

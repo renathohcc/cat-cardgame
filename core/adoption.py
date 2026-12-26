@@ -6,6 +6,7 @@ from typing import Any
 
 from core.cats import roll_cat
 from core.collection import available_cats, get_cat
+from core.content import player_deck_size
 from core.kennel import can_adopt
 from core.prestige import update_prestige
 from core.save import SaveData, format_cat_id, register_dex
@@ -163,7 +164,7 @@ def adopt(content: Content, save: SaveData, cat_id: str,
 
 def room_candidates(content: Content, save: SaveData) -> list[Cat]:
     """Gatos da colecao que podem ser doados para abrir vaga (`can_donate`: fora de
-    breed e sobrando 12 adultos disponiveis). O gato novo sempre pode ser doado."""
+    breed e sobrando um deck de adultos disponiveis). O gato novo sempre pode ser doado."""
     return [c for c in save.cats if can_donate(content, save, c.id)[0]]
 
 
@@ -180,7 +181,7 @@ def can_donate(content: Content, save: SaveData, cat_id: str) -> tuple[bool, str
         return False, "Gato inexistente."
     if any(cat_id in (b.get("male"), b.get("female")) for b in save.breeding):
         return False, "Gato em breed."
-    size = content.rules["duel"]["deck_size"]
+    size = player_deck_size(content)
     if len([c for c in available_cats(save) if c.id != cat_id]) < size:
         return False, f"Precisa manter {size} adultos disponíveis."
     return True, ""

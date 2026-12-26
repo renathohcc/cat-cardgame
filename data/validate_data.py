@@ -1,5 +1,5 @@
 """Valida cada data/*.json real contra data/schemas/<nome>.schema.json
-e confere referências cruzadas (decks dos inimigos)."""
+e confere referências cruzadas (decks dos inimigos, manias, coleiras, mapa)."""
 import json
 import sys
 from pathlib import Path
@@ -12,6 +12,11 @@ SCHEMAS = DATA / "schemas"
 
 def _load(name: str) -> dict:
     return json.loads((DATA / name).read_text(encoding="utf-8"))
+
+
+def player_cats(rules: dict) -> int:
+    """Gatos no deck do jogador; sem player_deck, vale duel.deck_size (deck dos inimigos)."""
+    return rules.get("player_deck", {}).get("cats", rules["duel"]["deck_size"])
 
 
 def check_schemas() -> tuple[int, dict[str, dict]]:
@@ -134,8 +139,8 @@ def check_run(docs: dict[str, dict]) -> int:
         if run[key] > pool:
             fail(f"{key} ({run[key]}) maior que o pool ({pool})")
     meta = docs["rules"]["meta"]
-    if meta["start_cats"] < docs["rules"]["duel"]["deck_size"]:
-        fail("meta.start_cats < duel.deck_size")
+    if meta["start_cats"] < player_cats(docs["rules"]):
+        fail("meta.start_cats < gatos do deck do jogador")
     if meta["name_max_length"] < 1:
         fail("meta.name_max_length < 1")
     if meta["max_per_breed_autofill"] < 1:
@@ -194,8 +199,8 @@ def check_breed(rules: dict) -> int:
     for key in ("base_runs", "growth_runs"):
         if br[key] < 1:
             fail(f"{key} < 1")
-    if br["min_adults_after_breed"] < rules["duel"]["deck_size"]:
-        fail("min_adults_after_breed < duel.deck_size")
+    if br["min_adults_after_breed"] < player_cats(rules):
+        fail("min_adults_after_breed < gatos do deck do jogador")
     return errors
 
 
@@ -243,7 +248,7 @@ def check_shop(docs: dict[str, dict]) -> int:
     if any(b["prestige_required"] < a["prestige_required"] for a, b in zip(ordered, ordered[1:])):
         fail("Prestígio das áreas decresce com a ordem")
     br = rules["breed"]
-    min_slots = rules["duel"]["deck_size"] + 2 + br["litter_max"]
+    min_slots = player_cats(rules) + 2 + br["litter_max"]
     if start["slots"] < min_slots:
         fail(f"start.slots ({start['slots']}) < deck + casal + ninhada máxima ({min_slots})")
     levels = [lv["level"] for lv in rules["prestige"]["levels"]]
@@ -258,12 +263,107 @@ def check_shop(docs: dict[str, dict]) -> int:
     return errors
 
 
+def check_etapa1(docs: dict[str, dict]) -> int:
+    """Manias, coleiras e chaves novas da etapa 1 (todas opcionais em rules/run/enemies)."""
+    needed = ("manias", "collars", "rules", "run", "enemies", "effects", "breeds")
+    if any(n not in docs for n in needed):
+        print("FALHA etapa1: arquivos ausentes ou inválidos")
+        return 1
+    errors = 0
+
+    def fail(msg: str) -> None:
+        nonlocal errors
+        print(f"FALHA etapa1: {msg}")
+        errors += 1
+
+    for name in ("manias", "collars"):
+        ids = [x["id"] for x in docs[name][name]]
+        if len(ids) != len(set(ids)):
+            fail(f"ids repetidos em {name}")
+    rules, run = docs["rules"], docs["run"]
+    manias = rules.get("manias")
+    if manias:
+        total = manias["mother_chance"] + manias["father_chance"] + manias["new_chance"]
+        if abs(total - 1) > 1e-9:
+            fail(f"rules.manias: chances somam {total}, esperado 1")
+    effects = {e["id"] for e in docs["effects"]["effects"]}
+    for trick in rules.get("player_deck", {}).get("tricks", []):
+        if trick not in effects:
+            fail(f"rules.player_deck: truque '{trick}' inexistente")
+    if "mapgen" in run:
+        errors += check_mapgen(run["mapgen"], docs)
+    errors += check_enemy_manias(docs)
+    if not errors:
+        print("ok etapa1")
+    return errors
+
+
+def check_mapgen(mapgen: dict, docs: dict[str, dict]) -> int:
+    errors = 0
+
+    def fail(msg: str) -> None:
+        nonlocal errors
+        print(f"FALHA mapgen: {msg}")
+        errors += 1
+
+    for name in ("nodes", "links", "elite"):
+        if mapgen[f"{name}_min"] > mapgen[f"{name}_max"]:
+            fail(f"{name}_min > {name}_max")
+    if mapgen["elite_from_layer"] > mapgen["layers"] - 2:
+        fail("elite_from_layer depois da última camada livre")
+    if not any(mapgen["node_weights"].values()):
+        fail("node_weights todos zerados")
+    types = {e["id"]: e["tipo"] for e in docs["enemies"]["enemies"]}
+    for tipo, ids in mapgen["enemies"].items():
+        for eid in ids:
+            if eid not in types:
+                fail(f"inimigo '{eid}' inexistente")
+            elif types[eid] != tipo:
+                fail(f"inimigo '{eid}' é '{types[eid]}', listado em '{tipo}'")
+    if mapgen["elite_collar_options"] > len(docs["collars"]["collars"]):
+        fail("elite_collar_options maior que o número de coleiras")
+    return errors
+
+
+def check_enemy_manias(docs: dict[str, dict]) -> int:
+    manias = {m["id"] for m in docs["manias"]["manias"]}
+    breeds = {b["id"] for b in docs["breeds"]["breeds"]}
+    errors = 0
+
+    def fail(msg: str) -> None:
+        nonlocal errors
+        print(f"FALHA manias: {msg}")
+        errors += 1
+
+    for enemy in docs["enemies"]["enemies"]:
+        eid, tipo = enemy["id"], enemy["tipo"]
+        for entry in enemy["deck"]:
+            mania = entry.get("mania")
+            if mania is None:
+                continue
+            if mania not in manias:
+                fail(f"{eid}: mania '{mania}' inexistente")
+            if entry["carta"] not in breeds:
+                fail(f"{eid}: '{entry['carta']}' não é raça e não pode ter mania")
+        cats = [e for e in enemy["deck"] if e["carta"] in breeds]
+        with_mania = sum(e["qtd"] for e in cats if "mania" in e)
+        total = sum(e["qtd"] for e in cats)
+        if tipo == "batalha" and with_mania:
+            fail(f"{eid}: batalha não tem mania")
+        if tipo == "elite" and not 0 < with_mania < total:
+            fail(f"{eid}: elite deve ter mania só em parte dos gatos")
+        if tipo == "chefe" and with_mania != total:
+            fail(f"{eid}: chefe deve ter mania em todos os gatos")
+    return errors
+
+
 def main() -> int:
     errors, docs = check_schemas()
     errors += check_cross_refs(docs)
     errors += check_run(docs)
     errors += check_ui_timing(docs)
     errors += check_shop(docs)
+    errors += check_etapa1(docs)
     return 1 if errors else 0
 
 

@@ -74,7 +74,7 @@ def test_deck_deterministico_e_politica_com_limite_por_raca():
     rng = Random(4)
     pool = B.deck_perfil(content, rng, "real", 30)
     deck = B.escolher_deck(content, pool, 3)
-    assert len(deck) == 12 and len({c.id for c in deck}) == 12
+    assert len(deck) == 8 and len({c.id for c in deck}) == 8
     assert max(sum(1 for c in deck if c.breed == b) for b in content.breeds) <= 3
 
 

@@ -43,7 +43,8 @@ def build(content, n: int = 16) -> SaveData:
     s = SaveData()
     for i in range(1, n + 1):
         s.cats.append(Cat(id=cid(i), breed=breeds[i % len(breeds)], sex="M" if i % 2 else "F",
-                          nature=natures[i % len(natures)], iv_atk=3, iv_hp=3))
+                          nature=natures[i % len(natures)], iv_atk=3, iv_hp=3,
+                          mania=list(content.manias)[i % len(content.manias)]))
     s.next_cat_id = n + 1
     s.deck = [c.id for c in s.cats][:12]
     return s
@@ -126,17 +127,17 @@ def test_can_breed_recusa_gato_que_ja_esta_em_casal(content):
     assert can_breed(content, s, cid(3), cid(4))[0]
 
 
-def test_can_breed_recusa_se_sobrar_menos_de_12_adultos_disponiveis(content):
-    assert can_breed(content, build(content, 14), M, F)[0]      # 14 - 2 = 12
-    ok, motivo = can_breed(content, build(content, 13), M, F)   # 13 - 2 = 11
+def test_can_breed_recusa_se_sobrar_menos_de_8_adultos_disponiveis(content):
+    assert can_breed(content, build(content, 10), M, F)[0]      # 10 - 2 = 8
+    ok, motivo = can_breed(content, build(content, 9), M, F)    # 9 - 2 = 7
     assert not ok and motivo
-    ok, motivo = can_breed(content, build(content, 12), M, F)
+    ok, motivo = can_breed(content, build(content, 8), M, F)
     assert not ok and motivo
 
 
 def test_can_breed_filhote_e_gato_em_descanso_nao_contam_como_disponiveis(content):
-    s = build(content, 14)
-    s.cats.append(Cat(id=cid(15), breed="siames", sex="F", nature="calmo",
+    s = build(content, 10)
+    s.cats.append(Cat(id=cid(15), breed="siames", mania="carente", sex="F", nature="calmo",
                       iv_atk=1, iv_hp=1, stage="kitten"))
     s.cats[4].rest_runs_left = 1
     s.next_cat_id = 16
@@ -153,7 +154,7 @@ def test_can_breed_recusa_gato_inexistente(content):
 def test_can_breed_mensagens_diferentes_para_motivos_diferentes(content):
     s = build(content)
     msgs = {can_breed(content, s, cid(1), cid(3))[1], can_breed(content, s, M, M)[1],
-            can_breed(content, s, M, cid(99))[1], can_breed(content, build(content, 13), M, F)[1]}
+            can_breed(content, s, M, cid(99))[1], can_breed(content, build(content, 9), M, F)[1]}
     assert len(msgs) >= 3 and all(isinstance(m, str) and m for m in msgs)
 
 
@@ -207,19 +208,19 @@ def test_start_breed_invalido_levanta_e_nao_muda_o_save(content):
 
 
 def test_start_breed_com_poucos_adultos_levanta_e_nao_muda_o_save(content):
-    s = build(content, 13)
+    s = build(content, 9)
     antes = save_to_dict(s)
     with pytest.raises(IllegalAction):
         start_breed(content, s, M, F, enforce_limits=False)
     assert save_to_dict(s) == antes
 
 
-def test_dois_casais_simultaneos_com_16_adultos(content):
-    s = build(content, 16)
+def test_dois_casais_simultaneos_com_12_adultos(content):
+    s = build(content, 12)
     start_breed(content, s, M, F, enforce_limits=False)
     start_breed(content, s, cid(3), cid(4), enforce_limits=False)
     assert len(s.breeding) == 2
-    assert not can_breed(content, s, cid(5), cid(6))[0]  # sobrariam 10
+    assert not can_breed(content, s, cid(5), cid(6))[0]  # sobrariam 6
 
 
 # ------------------------------------------------------------------ advance_after_run
@@ -233,7 +234,7 @@ def test_abandono_sem_no_vencido_nao_avanca_breed(content):
 
 def test_abandono_sem_no_vencido_nao_envelhece_filhote(content):
     s = build(content)
-    s.cats.append(Cat(id=cid(17), breed="siames", sex="M", nature="calmo", iv_atk=2,
+    s.cats.append(Cat(id=cid(17), breed="siames", mania="carente", sex="M", nature="calmo", iv_atk=2,
                       iv_hp=2, stage="kitten", runs_as_kitten=1))
     s.next_cat_id = 18
     out = advance_after_run(content, s, Random(1), 0)
@@ -296,7 +297,7 @@ def test_filhote_crescido_vira_disponivel_e_pode_ir_ao_deck(content):
     advance_after_run(content, s, rng, 1)
     advance_after_run(content, s, rng, 1)
     assert {k.id for k in born} <= {c.id for c in available_cats(s)}
-    set_deck(content, s, [c.id for c in available_cats(s)][-12:])
+    set_deck(content, s, [c.id for c in available_cats(s)][-8:])
 
 
 def test_runs_zero_nos_nao_fazem_filhote_crescer_apos_nascer(content):
@@ -573,13 +574,13 @@ def test_autofill_recusa_filhote_escolhido_e_nunca_o_inclui(content):
     with pytest.raises(IllegalAction):
         autofill_deck(content, s, [kit.id])
     deck = autofill_deck(content, s, [])
-    assert len(deck) == 12 and kit.id not in deck
+    assert len(deck) == 8 and kit.id not in deck
 
 
 def test_set_deck_e_autofill_recusam_gato_em_breed(content):
     s = build(content)
     start_breed(content, s, M, F)
-    ids = [c.id for c in available_cats(s)][:11] + [M]
+    ids = [c.id for c in available_cats(s)][:7] + [M]
     with pytest.raises(IllegalAction):
         set_deck(content, s, ids)
     with pytest.raises(IllegalAction):
@@ -592,9 +593,9 @@ def test_set_deck_e_autofill_recusam_gato_em_breed(content):
 # ------------------------------------------------------------------ doacao e nome
 def test_doar_filhote_rende_metade(content):
     s = build(content)
-    kit = Cat(id=cid(17), breed="siames", sex="F", nature="calmo", iv_atk=4, iv_hp=4,
+    kit = Cat(id=cid(17), breed="siames", mania="carente", sex="F", nature="calmo", iv_atk=4, iv_hp=4,
               stage="kitten")
-    adulto = Cat(id=cid(18), breed="siames", sex="F", nature="calmo", iv_atk=4, iv_hp=4)
+    adulto = Cat(id=cid(18), breed="siames", mania="carente", sex="F", nature="calmo", iv_atk=4, iv_hp=4)
     s.cats += [kit, adulto]
     s.next_cat_id = 19
     valor_adulto = donation_value(content, adulto)
@@ -685,7 +686,7 @@ def test_save_com_breeding_e_filhotes_valida_no_schema(content):
 
 def test_save_com_filhote_na_oferta_e_rejeitado_pelo_schema(content):
     s = build(content)
-    kit = Cat(id=cid(17), breed="siames", sex="F", nature="calmo", iv_atk=2, iv_hp=2,
+    kit = Cat(id=cid(17), breed="siames", mania="carente", sex="F", nature="calmo", iv_atk=2, iv_hp=2,
               stage="kitten", runs_as_kitten=1)
     s.next_cat_id = 18
     s.pending_adoption = {"cats": [kit], "result": "derrota", "nodes_cleared": 1}
@@ -696,7 +697,7 @@ def test_save_com_filhote_na_oferta_e_rejeitado_pelo_schema(content):
 def test_save_com_filhote_na_oferta_round_trip(content):
     s = build(content)
     s.next_cat_id = 18
-    s.pending_adoption = {"cats": [Cat(id=cid(17), breed="siames", sex="F", nature="calmo",
+    s.pending_adoption = {"cats": [Cat(id=cid(17), breed="siames", mania="carente", sex="F", nature="calmo",
                                         iv_atk=2, iv_hp=2, stage="kitten")],
                           "result": "derrota", "nodes_cleared": 1}
     d = save_to_dict(s)
@@ -782,8 +783,8 @@ def _invariantes(content, s: SaveData) -> None:
         assert b["runs_left"] >= 0
     disp = {c.id for c in available_cats(s)}
     assert set(s.deck) <= disp
-    assert len(s.deck) == len(set(s.deck)) and len(s.deck) <= 12
-    assert len(disp) >= 12           # o jogador sempre consegue montar 12 e iniciar run
+    assert len(s.deck) == len(set(s.deck)) and len(s.deck) <= 8
+    assert len(disp) >= 8            # o jogador sempre consegue montar 8 e iniciar run
     assert all(por_id[i].stage == "adult" for i in s.deck)
     assert not (set(emcasal) & set(s.deck))
     assert all(int(n[2:]) < s.next_cat_id for n in ids)
@@ -799,7 +800,7 @@ def test_simulacao_de_50_runs_com_adocao_e_breed_mantem_invariantes(content):
     for run in range(50):
         _invariantes(content, s)
         s.deck = autofill_deck(content, s, [])       # monta e "inicia" a run
-        assert len(s.deck) == 12
+        assert len(s.deck) == 8
         nos = rng.choice([0, 0, 1, 2, 3, 4, 5])
         resultado = "vitoria" if nos >= 4 else "derrota"
         out = advance_after_run(content, s, rng, nos)

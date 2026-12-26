@@ -49,16 +49,16 @@ def ration_button(i: int) -> pygame.Rect:
 
 
 # ------------------------------------------------------------------ decoracao
-DECO_W, DECO_H = 456, 64
+DECO_W, DECO_H = 456, 72
 
 
 def deco_card(i: int) -> pygame.Rect:
-    return pygame.Rect(24 + (i % 2) * (DECO_W + 12), BODY_Y + (i // 2) * (DECO_H + 6), DECO_W, DECO_H)
+    return pygame.Rect(24 + (i % 2) * (DECO_W + 12), BODY_Y + (i // 2) * (DECO_H + 4), DECO_W, DECO_H)
 
 
 def deco_button(i: int) -> pygame.Rect:
     c = deco_card(i)
-    return pygame.Rect(c.right - 134, c.y + (c.h - 28) // 2, 124, 28)
+    return pygame.Rect(c.right - 168, c.y + 4, 164, 28)
 
 
 def shop_hit(pos: tuple[int, int], tab: str, area_ids: list[str], ration_ids: list[str],

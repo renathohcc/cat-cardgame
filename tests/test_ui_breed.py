@@ -49,7 +49,7 @@ def content():
 
 # ------------------------------------------------------------------ helpers
 def save_com(content, n: int = 16):
-    """n adultos (machos nos indices pares, femeas nos impares), deck = 12 primeiros."""
+    """n adultos (machos nos indices pares, femeas nos impares), deck = 8 primeiros."""
     s = new_game(content, Random(SEED))
     base = list(s.cats)
     i = 0
@@ -59,10 +59,11 @@ def save_com(content, n: int = 16):
         s.next_cat_id += 1
         s.cats.append(c)
         i += 1
+    s.cats = s.cats[:n]
     for k, c in enumerate(s.cats):
         c.sex = "M" if k % 2 == 0 else "F"
         c.rest_runs_left = 0
-    s.deck = [c.id for c in s.cats][:12]
+    s.deck = [c.id for c in s.cats][:8]
     return s
 
 
@@ -190,7 +191,7 @@ def test_iniciar_breed_habilitado_so_com_casal_aceito_pelo_core(content, tmp_pat
 
 
 def test_iniciar_breed_recusado_mostra_motivo_do_core_e_nao_grava(content, tmp_path):
-    bc, s, p = controller(content, tmp_path, 13)         # 13 - 2 = 11 < 12
+    bc, s, p = controller(content, tmp_path, 9)          # 9 - 2 = 7 < 8
     m, f = casal(s)
     escolher(bc, m, f)
     ok, motivo = can_breed(content, s, m, f)
@@ -393,7 +394,7 @@ def test_pais_saem_do_rascunho_do_deck_ao_voltar_do_criatorio(content, tmp_path)
     _col(h)
     assert h.mode == "colecao"
     assert m not in h.col.picked and f not in h.col.picked
-    assert h.col.deck_count == len(h.col.picked) == 10
+    assert h.col.deck_count == len(h.col.picked) == 6
     assert read_save(p, content).breeding[0]["male"] == m
 
 

@@ -57,6 +57,10 @@
                   "type": "string",
                   "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
                 },
+                "mania": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                },
                 "qtd": {
                   "type": "integer",
                   "minimum": 1

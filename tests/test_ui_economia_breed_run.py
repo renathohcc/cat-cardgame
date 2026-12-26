@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from core import (IvChoice, breed_odds, choice_to_dict, close_run, next_goal, prestige_info, run_earnings)
+from core import (ParentChoice, breed_odds, choice_to_dict, close_run, next_goal, prestige_info, run_earnings)
 from economia_helpers import finished_run
 from ui_eco_helpers import (add_cats, couple, draw_texts, finish_run, game_content, has_text, hub_no_cercado,
                             to_result)
@@ -91,16 +91,21 @@ def test_breed_racao_fofa_sobe_a_mutacao_na_previa_e_na_tela(breed_hub, c):
     assert has_text(draw_texts(breed_hub), f"Mutação por IV: {round(fofa * 100)}%")
 
 
+def _nome_com_100(textos, nome) -> bool:
+    """O nome da mania e a chance sao desenhados em sequencia."""
+    return any(a == nome and b == "100%" for a, b in zip(textos, textos[1:]))
+
+
 def test_breed_racao_veloz_encurta_o_tempo_na_previa_e_na_tela(breed_hub, c):
     bc = breed_hub.breed
     bc.click(("ration", "racao-veloz"))
     od = bc.odds()
     base = c.rules["breed"]["base_runs"]
     assert od.runs_without_ration == base and od.runs == max(1, base - 1)
-    assert has_text(draw_texts(breed_hub), f"Tempo: {od.runs} run", f"sem ração: {base}")
+    assert has_text(draw_texts(breed_hub), f"Tempo: {od.runs} run", f"(era {base})")
 
 
-def test_breed_racao_escolha_sem_escolher_nao_inicia_e_pede_o_iv(breed_hub):
+def test_breed_racao_escolha_sem_escolher_nao_inicia_e_pede_o_pai(breed_hub):
     bc = breed_hub.breed
     bc.click(("ration", "racao-escolha"))
     assert bc.needs_choice and bc.choice is None
@@ -110,26 +115,25 @@ def test_breed_racao_escolha_sem_escolher_nao_inicia_e_pede_o_iv(breed_hub):
     assert breed_hub.save.breeding == [] and breed_hub.save.rations["racao-escolha"] == 2
 
 
-@pytest.mark.parametrize("stat,parent", [("atk", "father"), ("atk", "mother"), ("hp", "father"), ("hp", "mother")])
-def test_breed_racao_escolha_fixa_o_iv_do_pai_ou_da_mae_na_previa(breed_hub, stat, parent):
+@pytest.mark.parametrize("parent", ["father", "mother"])
+def test_breed_racao_escolha_fixa_a_mania_do_pai_ou_da_mae_na_previa(breed_hub, c, parent):
     m, f = breed_hub.pair
+    m.mania, f.mania = "carente", "territorial"
     bc = breed_hub.breed
     bc.click(("ration", "racao-escolha"))
-    bc.click(("choice", stat, parent))
+    bc.click(("choice", parent))
     od = bc.odds()
-    esperado = getattr(m if parent == "father" else f, f"iv_{stat}")
-    outro = "hp" if stat == "atk" else "atk"
-    assert od.fixed[stat] == esperado and od.fixed.get(outro) is None
-    dist = od.iv_atk if stat == "atk" else od.iv_hp
-    assert dist == {esperado: pytest.approx(1.0)}                    # 100% e sem mutacao
-    assert has_text(draw_texts(breed_hub), f"{stat.upper()} fixado em {esperado}")
+    mania = (m if parent == "father" else f).mania
+    assert od.mania == {mania: pytest.approx(1.0)}
+    assert od.fixed == {"atk": None, "hp": None}                     # IVs seguem o sorteio
+    assert _nome_com_100(draw_texts(breed_hub), c.manias[mania]["nome"])
 
 
 def test_breed_racao_escolha_clicar_a_mesma_escolha_desmarca(breed_hub):
     bc = breed_hub.breed
     bc.click(("ration", "racao-escolha"))
-    bc.click(("choice", "atk", "father"))
-    bc.click(("choice", "atk", "father"))
+    bc.click(("choice", "father"))
+    bc.click(("choice", "father"))
     assert bc.choice is None and not bc.can_start
 
 
@@ -137,14 +141,14 @@ def test_breed_racao_escolha_iniciada_consome_estoque_e_grava_a_escolha(breed_hu
     m, f = breed_hub.pair
     bc = breed_hub.breed
     bc.click(("ration", "racao-escolha"))
-    bc.click(("choice", "hp", "mother"))
+    bc.click(("choice", "mother"))
     assert bc.can_start
     bc.click(("start",))
     s = breed_hub.save
     assert s.rations["racao-escolha"] == 1
     b = s.breeding[0]
     assert (b["male"], b["female"], b["ration"]) == (m.id, f.id, "racao-escolha")
-    assert b["ration_choice"] == choice_to_dict(IvChoice("hp", "mother"))
+    assert b["ration_choice"] == choice_to_dict(ParentChoice("mother"))
 
 
 def test_breed_racao_sem_estoque_nao_seleciona_e_avisa(breed_hub):
@@ -189,7 +193,7 @@ def test_breed_sem_racao_nenhum_estoque_e_gasto(breed_hub):
 def test_breed_trocar_o_casal_mantem_a_racao_mas_zera_a_escolha(breed_hub):
     bc = breed_hub.breed
     bc.click(("ration", "racao-escolha"))
-    bc.click(("choice", "atk", "father"))
+    bc.click(("choice", "father"))
     bc.click(("ration", "racao-fofa"))
     assert bc.ration == "racao-fofa" and bc.choice is None
 

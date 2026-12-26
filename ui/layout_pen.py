@@ -20,8 +20,8 @@ def area_rect(geo: PenGeometry | None = None) -> pygame.Rect:
 def button_rect(name: str, geo: PenGeometry | None = None) -> pygame.Rect:
     p = panel_rect(geo)
     x, w = p.x + 12, p.w - 24
-    ys = {"start": 196, "colecao": 244, "adocao": 282, "breed": 320, "loja": 358, "menu": p.h - 56}
-    hs = {"start": 44, "colecao": 34, "adocao": 34, "breed": 34, "loja": 34, "menu": 40}
+    ys = {"start": 212, "colecao": 256, "adocao": 292, "breed": 328, "loja": 364, "menu": p.h - 56}
+    hs = {"start": 40, "colecao": 32, "adocao": 32, "breed": 32, "loja": 32, "menu": 40}
     return pygame.Rect(x, p.y + ys[name], w, hs[name])
 
 
@@ -32,7 +32,7 @@ def stats_rect(geo: PenGeometry | None = None) -> pygame.Rect:
 
 def prestige_rect(geo: PenGeometry | None = None) -> pygame.Rect:
     p = panel_rect(geo)
-    return pygame.Rect(p.x + 12, p.y + 138, p.w - 24, 52)
+    return pygame.Rect(p.x + 12, p.y + 132, p.w - 24, 76)
 
 
 def hint_rect(geo: PenGeometry | None = None) -> pygame.Rect:
@@ -40,7 +40,7 @@ def hint_rect(geo: PenGeometry | None = None) -> pygame.Rect:
     return pygame.Rect(p.x + 12, p.y + 398, p.w - 24, 50)
 
 
-FICHA_W, FICHA_H = 286, 312
+FICHA_W, FICHA_H = 286, 332
 
 
 def ficha_rect(cat_x: float, geo: PenGeometry | None = None) -> pygame.Rect:

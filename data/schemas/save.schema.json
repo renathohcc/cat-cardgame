@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "cats": {
       "type": "array",
@@ -62,12 +62,6 @@
               {
                 "type": "object",
                 "properties": {
-                  "stat": {
-                    "enum": [
-                      "atk",
-                      "hp"
-                    ]
-                  },
                   "parent": {
                     "enum": [
                       "father",
@@ -76,7 +70,6 @@
                   }
                 },
                 "required": [
-                  "stat",
                   "parent"
                 ],
                 "additionalProperties": false
@@ -331,6 +324,10 @@
           "minimum": 1,
           "maximum": 5
         },
+        "mania": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
         "stage": {
           "enum": [
             "kitten",
@@ -397,6 +394,7 @@
         "iv_atk",
         "iv_hp",
         "stage",
+        "mania",
         "rest_runs_left",
         "runs_as_kitten",
         "generation",

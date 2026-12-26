@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "cats": [
     {
       "id": "c-000123",
@@ -7,6 +7,7 @@
       "name": "Mingau",
       "sex": "F",
       "nature": "bravo",
+      "mania": "carente",
       "iv_atk": 4,
       "iv_hp": 2,
       "stage": "adult",
@@ -36,7 +37,6 @@
       "runs_left": 2,
       "ration": "Racao Fofa!",
       "ration_choice": {
-        "stat": "atk",
         "parent": "father"
       }
     }
@@ -65,6 +65,7 @@
         "name": "Bolinha",
         "sex": "F",
         "nature": "bravo",
+        "mania": "carente",
         "iv_atk": 4,
         "iv_hp": 2,
         "stage": "adult",

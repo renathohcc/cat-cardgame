@@ -127,12 +127,12 @@ def test_disponiveis_inclui_quem_acabou_o_descanso(save):
 # ------------------------------------------------------------ set_deck
 def test_set_deck_ok(content, save):
     extra = extra_cat(content, save)
-    novo = ids(save)[1:12] + [extra.id]
+    novo = ids(save)[1:8] + [extra.id]
     set_deck(content, save, novo)
     assert save.deck == novo
 
 
-@pytest.mark.parametrize("n", [0, 11, 13])
+@pytest.mark.parametrize("n", [0, 7, 9, 12])
 def test_set_deck_tamanho_errado_e_erro(content, save, n):
     extra_cat(content, save)
     antes = list(save.deck)
@@ -143,35 +143,35 @@ def test_set_deck_tamanho_errado_e_erro(content, save, n):
 
 def test_set_deck_repetido_e_erro(content, save):
     with pytest.raises(IllegalAction):
-        set_deck(content, save, ids(save)[:11] + [ids(save)[0]])
+        set_deck(content, save, ids(save)[:7] + [ids(save)[0]])
 
 
 def test_set_deck_filhote_e_erro(content, save):
     extra = extra_cat(content, save)
     extra.stage = "kitten"
     with pytest.raises(IllegalAction):
-        set_deck(content, save, ids(save)[1:12] + [extra.id])
+        set_deck(content, save, ids(save)[1:8] + [extra.id])
 
 
 def test_set_deck_em_descanso_e_erro(content, save):
     extra = extra_cat(content, save)
     extra.rest_runs_left = 1
     with pytest.raises(IllegalAction):
-        set_deck(content, save, ids(save)[1:12] + [extra.id])
+        set_deck(content, save, ids(save)[1:8] + [extra.id])
 
 
 def test_set_deck_inexistente_e_erro(content, save):
     with pytest.raises(IllegalAction):
-        set_deck(content, save, ids(save)[:11] + ["c-999999"])
+        set_deck(content, save, ids(save)[:7] + ["c-999999"])
 
 
 # ------------------------------------------------------------ autofill_deck
-def test_autofill_completa_ate_12_mantendo_escolhidos(content, save):
+def test_autofill_completa_ate_8_mantendo_escolhidos(content, save):
     for _ in range(4):
         extra_cat(content, save)
     pick = [ids(save)[0], ids(save)[5]]
     r = autofill_deck(content, save, pick)
-    assert len(r) == 12 and len(set(r)) == 12
+    assert len(r) == 8 and len(set(r)) == 8
     assert r[:2] == pick
 
 
@@ -189,7 +189,7 @@ def test_autofill_escolhe_os_maiores_atk_vezes_hp(content, save):
 
     escolhidos = [c for c in cats if c.id in r[1:]]
     fora = [c for c in cats if c.id not in r]
-    assert r[0] == cats[0].id and len(r) == 12
+    assert r[0] == cats[0].id and len(r) == 8
     assert min(prod(c) for c in escolhidos) >= max(prod(c) for c in fora)
 
 
@@ -201,7 +201,7 @@ def test_autofill_desempate_por_id_e_deterministico(content, save):
         c.breed, c.nature, c.iv_atk, c.iv_hp = base.breed, base.nature, 3, 3
     r1 = autofill_deck(content, save, [])
     r2 = autofill_deck(content, save, [])
-    assert r1 == r2 == sorted(ids(save))[:12]
+    assert r1 == r2 == sorted(ids(save))[:8]
 
 
 def test_autofill_nao_altera_o_save(content, save):
@@ -213,7 +213,8 @@ def test_autofill_nao_altera_o_save(content, save):
 
 
 def test_autofill_sem_gatos_suficientes_e_erro(content, save):
-    save.cats[0].stage = "kitten"
+    for c in save.cats[:5]:     # sobram 7 adultos
+        c.stage = "kitten"
     with pytest.raises(IllegalAction):
         autofill_deck(content, save, [])
 
@@ -224,11 +225,9 @@ def test_autofill_com_escolhido_indisponivel_e_erro(content, save):
         autofill_deck(content, save, [save.cats[0].id])
 
 
-def test_autofill_com_mais_de_12_e_erro(content, save):
-    for _ in range(2):
-        extra_cat(content, save)
+def test_autofill_com_mais_de_8_e_erro(content, save):
     with pytest.raises(IllegalAction):
-        autofill_deck(content, save, ids(save)[:13])
+        autofill_deck(content, save, ids(save)[:9])
 
 
 # ------------------------------------------------------------ cat_stats
@@ -257,42 +256,43 @@ def test_new_run_usa_copias_da_colecao(content, save):
     assert r.cats[0].iv_atk != save.cats[0].iv_atk
 
 
-def test_new_run_com_cats_nao_consome_rng(content, save):
-    rng = Random(5)
-    estado = rng.getstate()
-    new_run(content, rng, cats=list(save.cats))
-    assert rng.getstate() == estado
+def test_new_run_com_cats_usa_o_rng_so_no_mapa_e_e_deterministico(content, save):
+    """O mapa e sorteado (E1.4), entao a run consome o rng mesmo com o deck dado."""
+    a = new_run(content, Random(5), cats=save.cats[:8])
+    b = new_run(content, Random(5), cats=save.cats[:8])
+    assert a.map_layers() == b.map_layers() and a.cats == save.cats[:8] == b.cats
 
 
 def test_new_run_sem_cats_mantem_comportamento_antigo(content):
     r1 = new_run(content, Random(4))
     r2 = new_run(content, Random(4))
-    assert [c.id for c in r1.cats] == [f"run-{i}" for i in range(1, 13)]
+    assert [c.id for c in r1.cats] == [f"run-{i}" for i in range(1, 9)]
     assert [(c.breed, c.iv_atk) for c in r1.cats] == [(c.breed, c.iv_atk) for c in r2.cats]
 
 
 def test_new_run_deck_com_tamanho_errado_e_erro(content, save):
     with pytest.raises(IllegalAction):
-        new_run(content, Random(1), cats=save.cats[:11])
+        new_run(content, Random(1), cats=save.cats[:7])
 
 
 def test_new_run_deck_repetido_e_erro(content, save):
     with pytest.raises(IllegalAction):
-        new_run(content, Random(1), cats=save.cats[:11] + [save.cats[0]])
+        new_run(content, Random(1), cats=save.cats[:7] + [save.cats[0]])
 
 
 def test_new_run_deck_com_filhote_ou_descanso_e_erro(content, save):
+    deck = save.cats[:8]
     save.cats[0].stage = "kitten"
     with pytest.raises(IllegalAction):
-        new_run(content, Random(1), cats=list(save.cats))
+        new_run(content, Random(1), cats=list(deck))
     save.cats[0].stage = "adult"
     save.cats[0].rest_runs_left = 1
     with pytest.raises(IllegalAction):
-        new_run(content, Random(1), cats=list(save.cats))
+        new_run(content, Random(1), cats=list(deck))
 
 
 def test_new_run_from_save_com_deck_invalido_e_erro(content, save):
-    save.deck = save.deck[:11]
+    save.deck = save.deck[:7]
     with pytest.raises(IllegalAction):
         new_run_from_save(content, save, Random(1))
     save.deck = save.deck + ["c-999999"]
@@ -323,6 +323,10 @@ def _terminar_run(r, seed):
             else:
                 raise AssertionError("duelo nao terminou")
             r.finish_duel(d)
+        elif r.status == "rest":
+            r.rest_draft()
+        elif r.status == "collar":
+            r.pick_collar(0)
         else:
             r.pick_draft(rng.randrange(len(r.draft_options)))
     raise AssertionError("run nao terminou")
@@ -365,7 +369,7 @@ ESPEC_MC = (["maine-coon"] * 8 + ["vira-lata"] * 3 + ["persa"] * 3
 def test_autofill_limita_a_3_por_raca_mesmo_com_raca_dominante(content, save):
     colecao(content, save, ESPEC_MC)
     r = autofill_deck(content, save, [])
-    assert len(r) == 12 and len(set(r)) == 12
+    assert len(r) == 8 and len(set(r)) == 8
     assert racas(save, r)["maine-coon"] == 3
     assert max(racas(save, r).values()) <= 3
 
@@ -387,27 +391,24 @@ def test_autofill_escolhidos_acima_do_limite_sao_mantidos_sem_somar_mais(content
 
 
 def test_autofill_so_ultrapassa_o_limite_se_faltarem_gatos(content, save):
-    colecao(content, save, ["maine-coon"] * 7 + ["vira-lata"] * 3 + ["persa"] * 2)
+    colecao(content, save, ["maine-coon"] * 7 + ["vira-lata"] * 1)
     r = autofill_deck(content, save, [])
     assert sorted(r) == sorted(ids(save))
     assert racas(save, r)["maine-coon"] == 7
 
 
 def test_autofill_excedente_segue_atk_vezes_hp_e_depois_id(content, save):
-    colecao(content, save, ["maine-coon"] * 6 + ["vira-lata"] * 6 + ["persa"] * 2)
+    colecao(content, save, ["maine-coon"] * 6 + ["vira-lata"] * 6)
     r = autofill_deck(content, save, [])
-    assert len(r) == 12
+    assert len(r) == 8
     c = racas(save, r)
-    assert c["persa"] == 2 and c["maine-coon"] + c["vira-lata"] == 10
-    # primeiros 8: 3 de cada uma das tres racas dentro do limite (2 persa)
-    dentro = set(r[:8])
-    assert racas(save, list(dentro)) == Counter({"maine-coon": 3, "vira-lata": 3, "persa": 2})
-    # os 4 do excedente sao os de maior ATK*HP (maine-coon) e depois menor id
-    extra = r[8:]
+    assert c["maine-coon"] + c["vira-lata"] == 8
+    # primeiros 6: 3 de cada raca, dentro do limite
+    dentro = set(r[:6])
+    assert racas(save, list(dentro)) == Counter({"maine-coon": 3, "vira-lata": 3})
+    # os 2 do excedente sao os de maior ATK*HP (maine-coon) e, na raca, menor id
     mc_fora = sorted(i.id for i in save.cats if i.breed == "maine-coon" and i.id not in dentro)
-    assert extra[:3] == mc_fora
-    assert extra[3] == min(i.id for i in save.cats
-                           if i.breed == "vira-lata" and i.id not in dentro)
+    assert r[6:] == mc_fora[:2]
 
 
 def test_autofill_limite_desempata_por_menor_id_dentro_da_raca(content, save):
@@ -433,13 +434,8 @@ def test_autofill_respeita_limite_configurado_no_content(content, save, limite):
     c2 = copy.deepcopy(content)
     c2.rules["meta"]["max_per_breed_autofill"] = limite
     r = autofill_deck(c2, save, [])
-    assert len(r) == 12
-    if limite == 4:
-        assert racas(save, r)["maine-coon"] == 4 and max(racas(save, r).values()) <= 4
-    else:
-        # 5 racas x 2 = 10 < 12: ultrapassa so o necessario, dando preferencia a maior ATK*HP
-        assert racas(save, r)["maine-coon"] == 4
-        assert all(racas(save, r)[b] >= 2 for b in set(ESPEC_MC))
+    assert len(r) == 8
+    assert max(racas(save, r).values()) == limite  # 5 racas x 2 = 10 >= 8: nao precisa passar
 
 
 def test_autofill_com_limite_nao_altera_o_save(content, save):

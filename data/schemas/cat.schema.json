@@ -46,6 +46,10 @@
     "runs_as_kitten": {
       "type": "integer",
       "minimum": 0
+    },
+    "mania": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     }
   },
   "required": [

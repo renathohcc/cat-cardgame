@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from core.cats import cat_stats
+from core.content import player_deck_size
 from core.save import SaveData, name_max_length
 from core.types import Cat, Content, IllegalAction
 
@@ -55,7 +56,7 @@ def _check_ids(save: SaveData, ids: list[str]) -> None:
 
 
 def set_deck(content: Content, save: SaveData, cat_ids: list[str]) -> None:
-    size = content.rules["duel"]["deck_size"]
+    size = player_deck_size(content)
     ids = list(cat_ids)
     if len(ids) != size:
         raise IllegalAction(f"o deck precisa de exatamente {size} gatos (veio {len(ids)})")
@@ -65,9 +66,9 @@ def set_deck(content: Content, save: SaveData, cat_ids: list[str]) -> None:
 
 def save_deck_draft(save: SaveData, cat_ids: list[str],
                     content: Content | None = None) -> None:
-    """Rascunho: grava 0 a deck_size ids validos (distintos, disponiveis), sem exigir 12."""
+    """Rascunho: grava 0 a deck_size ids validos (distintos, disponiveis), sem exigir o deck cheio."""
     ids = list(cat_ids)
-    size = content.rules["duel"]["deck_size"] if content is not None else 12
+    size = player_deck_size(content) if content is not None else 12
     if len(ids) > size:
         raise IllegalAction(f"o deck nao pode ter mais de {size} gatos")
     _check_ids(save, ids)
@@ -75,11 +76,11 @@ def save_deck_draft(save: SaveData, cat_ids: list[str],
 
 
 def autofill_deck(content: Content, save: SaveData, picked: list[str]) -> list[str]:
-    """Mantem `picked` e completa ate deck_size pelos maiores ATK*HP finais
+    """Mantem `picked` e completa ate player_deck_size pelos maiores ATK*HP finais
     (desempate por id), com no maximo `meta.max_per_breed_autofill` (padrao 3)
     gatos por raca contando os ja escolhidos; so passa do limite se faltarem
     gatos para fechar o deck. Nao altera o save."""
-    size = content.rules["duel"]["deck_size"]
+    size = player_deck_size(content)
     ids = list(picked)
     if len(ids) > size:
         raise IllegalAction(f"mais de {size} gatos escolhidos")

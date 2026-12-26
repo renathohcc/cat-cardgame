@@ -1,12 +1,13 @@
 """Controlador da mini-run: mapa, duelo, draft e fim. Puro (sem pygame).
 
 So chama a API publica de `core.run` (`new_run`, `choose_node`, `start_duel`,
-`finish_duel`, `pick_draft`, `abandon`); nenhuma regra mora aqui. `IllegalAction` vira aviso.
+`finish_duel`, `pick_draft`, `skip_draft`, `pick_collar`, `rest_*`, `abandon`); nenhuma regra mora aqui. `IllegalAction` vira aviso.
 O duelo e o `ui.controller.Controller` de sempre, iniciado com o duelo da `Run`.
 
 Elementos clicaveis (`elem`):
     ("node", id)  ("abandon",)  ("draft_card", i)  ("draft_pick", i)
     ("continue",)  ("new_run",)  ("quit",)  ("quit_yes",)  ("quit_no",)
+    ("draft_skip",)  ("collar_card", i)  ("collar_pick", i)  ("rest_opt", opcao)  ("rest_ref", id)  ("rest_remove",)  ("rest_back",)
 mais os do duelo (`("hand", i)`, `("slot", side, n)` ...), delegados ao `Controller`.
 """
 from __future__ import annotations
@@ -18,12 +19,13 @@ from typing import Callable
 import pygame
 
 from core import Run, new_run
-from core.duel import card_from_effect, card_from_special
-from core.types import Card, Content, IllegalAction
-from ui import audio, layout as L, layout_run as LR
+from core.duel import card_from_cat, card_from_effect, card_from_special
+from core.run import REST_OPTIONS, node_reward
+from core.types import Card, CollarTriggered, Content, IllegalAction, LeaderHealed, LeaderMaxChanged
+from ui import audio, collar_icons as CI, layout as L, layout_run as LR
 from ui.controller import Controller, Toast
 
-SCREENS = ("map", "duel", "draft", "finished")
+SCREENS = ("map", "duel", "draft", "rest", "collar", "finished")
 
 
 class RunController:
@@ -43,6 +45,9 @@ class RunController:
         self.duel_ctrl: Controller | None = None
         self.visited: list[str] = []          # ids dos nos escolhidos, em ordem
         self.draft_sel: int | None = None
+        self.collar_sel: int | None = None
+        self.removing = False                 # descanso: lista de remocao aberta
+        self.remove_sel: str | None = None    # descanso: id marcado para sair do deck
         self.quit_confirm = False
         self.wants_quit = False
         self.toast: Toast | None = None
@@ -93,7 +98,8 @@ class RunController:
         return [n["id"] for n in self.run.available_nodes()]
 
     def node_state(self, layer: int, node: dict) -> str:
-        """done | lost | skipped | available | current | future."""
+        """done | lost | skipped | available | current | future. No que o caminho atual
+        nao alcanca mais conta como "skipped"."""
         r = self.run
         nid = node["id"]
         if layer < r.layer or r.status == "finished":
@@ -104,9 +110,41 @@ class RunController:
             return "skipped"
         if layer == r.layer:
             if r.status == "map":
-                return "available"
-            return "current" if r.node and r.node["id"] == nid else "skipped"
-        return "future"
+                return "available" if nid in self.available_ids() else "skipped"
+            if r.node and r.node["id"] == nid:
+                return "current"
+            if r.status in ("duel", "rest") or nid != (self.visited[-1] if self.visited else None):
+                return "skipped"
+            return "current"
+        return "future" if nid in self.reachable_ids() else "skipped"
+
+    def reachable_ids(self) -> set[str]:
+        """Nos que ainda podem ser visitados a partir de onde a run esta (arestas do core)."""
+        r = self.run
+        if r.status == "map":
+            front = set(self.available_ids())
+        else:
+            front = {r.node["id"]} if r.node else set(self.visited[-1:])
+        edges = r.edges()
+        seen = set(front)
+        while front:
+            front = {b for a, b in edges if a in front} - seen
+            seen |= front
+        return seen
+
+    def reward_lines(self, node: dict) -> list[str]:
+        """Linhas curtas da recompensa do no (`node_reward` do core)."""
+        rw = node_reward(self.content, node["tipo"])
+        out = [f"+{rw['moedas']} moedas"] if rw["moedas"] else []
+        if rw["drafts"]:
+            out.append(f"{rw['drafts']} carta{'s' if rw['drafts'] != 1 else ''}")
+        if rw["coleiras"]:
+            out.append("1 coleira")
+        out += [{"curar": "curar", "remover": "remover", "draft": "carta"}.get(o, o) for o in rw["descanso"]]
+        return out[:3]
+
+    def collar_title(self) -> str:
+        return f"Escolha 1 de {len(self.run.collar_options)}"
 
     def card_name(self, cid: str) -> str:
         table = self.content.specials if cid in self.content.specials else self.content.effects
@@ -130,6 +168,42 @@ class RunController:
         """[(nome, quantidade)] das cartas do draft (efeitos ou Espiritos), em ordem de entrada."""
         cnt = Counter(c for c in self.run.cards if self.is_spirit(c) == spirits)
         return [(self.card_name(c), n) for c, n in cnt.items()]
+
+    # ------------------------------------------------------------ descanso (consultas)
+    @property
+    def rest_choices(self) -> tuple[str, ...]:
+        """Todas as escolhas do descanso; as que o core nao oferece aparecem desabilitadas."""
+        return REST_OPTIONS
+
+    def rest_reason(self, option: str) -> str:
+        """Por que `option` esta desabilitada ('' = disponivel, segundo `run.rest_options`)."""
+        if option in self.run.rest_options:
+            return ""
+        if option == "remover":
+            minimum = self.content.rules["duel"]["initial_hand"]
+            if self.run.deck_size() <= minimum:
+                return f"O deck não pode ficar com menos de {minimum} cartas."
+            return "O deck precisa de pelo menos um gato ou Espírito."
+        return "Indisponível neste descanso."
+
+    def rest_heal_amount(self) -> int:
+        return self.content.rules["run_hp"]["rest_heal"]
+
+    def rest_draft_count(self) -> int:
+        cfg = self.content.run
+        return cfg.get("draft_options_rest", cfg.get("draft_options", 3))
+
+    def removable_cards(self) -> list[tuple[str, Card, int]]:
+        """[(ref, carta, copias no deck)] do que o core deixa remover, na ordem do deck."""
+        cats = {c.id: c for c in self.run.cats}
+        out = []
+        for ref in self.run.removable_refs():
+            if ref in cats:
+                out.append((ref, card_from_cat(self.content, cats[ref]), 1))
+            else:
+                make = card_from_special if self.is_spirit(ref) else card_from_effect
+                out.append((ref, make(self.content, ref), self.draft_owned(ref)))
+        return out
 
     def draft_cards(self) -> list[Card]:
         out = []
@@ -167,6 +241,11 @@ class RunController:
             return "ESC de novo cancela"
         if self.screen == "map":
             return "Clique num nó brilhante para seguir"
+        if self.screen == "rest":
+            return "ESC: voltar" if self.removing else "Escolha uma coisa só"
+        if self.screen == "collar":
+            return ("Clique em ESCOLHER (ou na coleira de novo)" if self.collar_sel is not None
+                    else "Clique numa coleira para selecioná-la")
         if self.screen == "draft":
             return ("Clique em ESCOLHER (ou na carta de novo)" if self.draft_sel is not None
                     else "Clique numa carta para selecioná-la")
@@ -196,10 +275,20 @@ class RunController:
             if self.quit_confirm:
                 return LR.hit_test(pos, "duel", confirm=True)
             return self.duel_hit(pos)
-        return LR.hit_test(pos, self.screen,
-                           nodes=self.node_rects() if self.screen == "map" else None,
-                           n_draft=len(self.run.draft_options), selected=self.draft_sel,
-                           confirm=self.quit_confirm)
+        nodes = None
+        if self.screen == "map":                  # so os nos alcancaveis sao clicaveis
+            ids = set(self.available_ids())
+            nodes = [(i, r) for i, r in self.node_rects() if i in ids]
+        collar = self.screen == "collar"
+        return LR.hit_test(pos, self.screen, nodes=nodes,
+                           n_draft=len(self.run.collar_options if collar else self.run.draft_options),
+                           selected=self.collar_sel if collar else self.draft_sel,
+                           confirm=self.quit_confirm,
+                           can_skip=self.run.can_skip_draft,
+                           rest_choices=self.rest_choices,
+                           rest_refs=[r for r, _, _ in self.removable_cards()]
+                           if self.screen == "rest" and self.removing else None,
+                           rest_selected=self.remove_sel)
 
     def duel_hit(self, pos: tuple[int, int]) -> tuple | None:
         c = self.duel_ctrl
@@ -222,6 +311,10 @@ class RunController:
                 self.duel_ctrl.click(None)
             elif self.screen == "draft":
                 self.draft_sel = None
+            elif self.screen == "collar":
+                self.collar_sel = None
+            elif self.screen == "rest":
+                self.remove_sel = None
             return
         kind = elem[0]
         try:
@@ -234,6 +327,21 @@ class RunController:
                 self.click_draft(elem[1])
             elif kind == "draft_pick" and self.screen == "draft":
                 self.pick(elem[1])
+            elif kind == "draft_skip" and self.screen == "draft":
+                self.skip_draft()
+            elif kind == "collar_card" and self.screen == "collar":
+                self.click_collar(elem[1])
+            elif kind == "collar_pick" and self.screen == "collar":
+                self.pick_collar(elem[1])
+            elif kind == "rest_opt" and self.screen == "rest" and not self.removing:
+                self.rest_choose(elem[1])
+            elif kind == "rest_ref" and self.screen == "rest" and self.removing:
+                self.remove_sel = elem[1]
+                audio.sfx("ui_click")
+            elif kind == "rest_remove" and self.screen == "rest" and self.removing:
+                self.rest_remove()
+            elif kind == "rest_back" and self.screen == "rest" and self.removing:
+                self.rest_back()
             elif kind == "continue" and self.screen == "duel":
                 audio.sfx("ui_click")
                 self.continue_duel()
@@ -257,7 +365,11 @@ class RunController:
         s = self.screen
         if s == "draft":
             self.draft_sel = None
-        elif s == "map":
+        elif s == "collar" and self.collar_sel is not None:
+            self.collar_sel = None
+        elif s == "rest" and self.removing:
+            self.rest_back()
+        elif s in ("map", "rest", "collar"):
             self.quit_confirm = True
             audio.sfx("ui_open_modal")
         elif s == "duel" and self.duel_ctrl:
@@ -284,6 +396,14 @@ class RunController:
                 return False
             self.draft_sel = None
             return True
+        if s == "collar":
+            if self.collar_sel is None:
+                return False
+            self.collar_sel = None
+            return True
+        if s == "rest" and self.removing:
+            self.rest_back()
+            return True
         if s == "duel" and self.duel_ctrl:
             c = self.duel_ctrl
             return True if c.phase == "over" else c.escape()
@@ -306,6 +426,10 @@ class RunController:
                 self.continue_duel()
             elif s == "draft" and self.draft_sel is not None:
                 self.pick(self.draft_sel)
+            elif s == "collar" and self.collar_sel is not None:
+                self.pick_collar(self.collar_sel)
+            elif s == "rest" and self.removing and self.remove_sel is not None:
+                self.rest_remove()
             elif s == "finished":
                 self.again()
         except IllegalAction as e:
@@ -320,6 +444,7 @@ class RunController:
         if node and node["tipo"] == "descanso":
             self.draft_from = "descanso"
             self.draft_sel = None
+            self.removing, self.remove_sel = False, None
         if self.run.status == "duel":
             self.start_duel()
         elif self.run.status == "finished":
@@ -340,8 +465,9 @@ class RunController:
         won = c.duel.winner == "player"
         line, who = c.final_line, c.enemy_name()
         leader_id = c.enemy_id
-        self.run.finish_duel(c.duel)
+        events = self.run.finish_duel(c.duel)
         self.duel_ctrl = None
+        self.announce(events)
         if self.run.status == "draft":
             self.draft_from = node_type
             self.draft_sel = None
@@ -367,6 +493,81 @@ class RunController:
         if self.run.status == "finished":
             self._on_finished()
 
+    def skip_draft(self) -> None:
+        self.run.skip_draft()
+        audio.sfx("ui_back")
+        self.draft_sel = None
+        if self.run.status == "finished":
+            self._on_finished()
+
+    def click_collar(self, i: int) -> None:
+        if not 0 <= i < len(self.run.collar_options):
+            return
+        if self.collar_sel == i:
+            self.pick_collar(i)
+        else:
+            self.collar_sel = i
+            audio.sfx("ui_click")
+
+    def pick_collar(self, i: int) -> None:
+        if not 0 <= i < len(self.run.collar_options):
+            return
+        cid = self.run.collar_options[i]
+        events = self.run.pick_collar(i)
+        audio.sfx("draft_pick")
+        self.collar_sel = None
+        if not self.announce(events):
+            self.say(f"Você ganhou: {CI.name(self.content, cid)}.", "info")
+        if self.run.status == "finished":
+            self._on_finished()
+
+    def announce(self, events: list) -> bool:
+        """Aviso dos eventos de coleira fora do duelo (Antipulgas, Plaquinha). False = nada."""
+        parts: list[str] = []
+        for ev in events:
+            if isinstance(ev, CollarTriggered):
+                parts.append(f"{CI.name(self.content, ev.collar)}:")
+            elif isinstance(ev, LeaderMaxChanged):
+                parts.append(f"HP máximo {ev.amount:+d}.")
+            elif isinstance(ev, LeaderHealed):
+                parts.append(f"o Líder curou {ev.amount} HP.")
+        if parts:
+            self.say(" ".join(parts), "info", 3.5)
+        return bool(parts)
+
+    def rest_choose(self, option: str) -> None:
+        reason = self.rest_reason(option)
+        if reason:
+            self.say(reason)
+            return
+        if option == "curar":
+            gain = self.run.rest_heal()
+            audio.sfx("ui_click")
+            self.say(f"O Líder recuperou {gain} HP." if gain else "O HP já estava cheio.", "info")
+        elif option == "draft":
+            self.run.rest_draft()
+            audio.sfx("ui_click")
+        else:
+            self.removing, self.remove_sel = True, None
+            audio.sfx("ui_click")
+        if self.run.status == "finished":
+            self._on_finished()
+
+    def rest_remove(self) -> None:
+        if self.remove_sel is None:
+            return
+        name = next((c.name for r, c, _ in self.removable_cards() if r == self.remove_sel), "")
+        self.run.rest_remove(self.remove_sel)
+        audio.sfx("draft_pick")
+        self.say(f"{name} saiu do deck.", "info")
+        self.removing, self.remove_sel = False, None
+        if self.run.status == "finished":
+            self._on_finished()
+
+    def rest_back(self) -> None:
+        self.removing, self.remove_sel = False, None
+        audio.sfx("ui_back")
+
     def abandon(self) -> None:
         if self.run.status != "finished":
             self.run.abandon()
@@ -374,9 +575,22 @@ class RunController:
         self.duel_ctrl = None
         self._on_finished()
 
+    def forfeit(self) -> None:
+        """Saida do jogo no meio da run: abandona. Um duelo ja decidido (tela final ou animacao
+        em curso) e entregue ao core antes, para o resultado dele valer. Run encerrada: nada."""
+        if self.run.status == "finished":
+            return
+        c = self.duel_ctrl
+        if self.run.status == "duel" and c is not None and c.duel.winner is not None:
+            self.run.finish_duel(c.duel)
+            self.duel_ctrl = None
+        if self.run.status != "finished":      # o chefe vencido ja encerra com vitoria
+            self.abandon()
+
     def _on_finished(self) -> None:
         self.quit_confirm = False
         self.draft_sel = None
+        self.collar_sel = None
 
     # ------------------------------------------------------------ tempo
     def update(self, dt: float) -> None:

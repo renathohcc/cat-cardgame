@@ -83,6 +83,43 @@ Meta: duelo completo jogável no terminal, com testes e simulação.
 
 **Estado (2026-11-01): P1 (T12.0 a T12.6) APROVADA pelo Renatho; commit 157cc18 enviado a origin/master. Próximo: 10a (economia e gatil), com as decisões da proposta.** Dívidas da revisão (`reports/revisao-p1.md`): números de duração ainda no código (`AI_DELAY`, `INTRO_TIME` duplicado, vidas de Fx em `controller.py`, intro do chefe em `render_fx.py`, foco da mão em `anim.py`); texto de `preview_*` falta em `docs/CONTRATOS.md`; testes de pixel (investida, poof, intro do chefe, hover da mão) e impasse na prévia; `controller.py` com 1078 linhas e loops app/app_run/app_hub duplicados; botões do duelo e painel de volume do menu no estilo antigo; tooltip da mão cobre parte do Líder; `big_threshold` com `>=`. **Decisões para o Renatho:** Esc abre a pausa no Criatório e no mapa; `big_threshold` `>=` ou "acima de"; fala do chefe na entrada (10b); atualizar CONTRATOS.
 
+## Roteiro até a Steam (aberto em 2026-12-24)
+
+Fonte: `docs/propostas/2026-12-24-visao-e-evolucao.md` (seção 8). **Esta seção vale mais que a "Fase atual" do topo.** A 10b está **pausada** até o portão da etapa 1.
+
+| Etapa | Entrega | Portão | Status |
+| --- | --- | --- | --- |
+| 0 | Limpeza rápida | Nada parece "de teste" | em andamento |
+| 1 | Protótipo: manias, vizinhança, HP persistente, IV menor, deck 8+4, coleiras, mapa sorteado | 5 a 8 pessoas de fora | aguarda aprovação da especificação |
+| 2 | Fatia vertical e demo (pt/en, controle, Steam Deck, Hora do Caos se o protótipo divertir) | Gravação de 30 s convence | pendente |
+| 3 | Página na Steam e público | Interesse na página | pendente |
+| 4 | Conteúdo 1.0 | — | pendente |
+| 5 | Lançamento | — | pendente |
+
+| ID | Tarefa | Agente | Depende de | Status |
+| --- | --- | --- | --- | --- |
+| E0.1 | Textos cortados, seed e "camada X/Y" escondidos, "sem efeito ao entrar" removido, som fora do menu | Interface | — | concluída (`reports/E0.1-*.md`) |
+| E0.2 | Primeiro turno vazio (D1) e opção de pular o draft (D2) | Testes, Dados, Core, Interface | D1 e D2 | concluída. D1: **quem começa com 2 de energia, o outro com 3**, +1 por turno até 7 (medido 50%; o GDD segue dizendo 1, sem alteração). D2 feito |
+| E1.0 | Especificação (`docs/propostas/2026-12-24-especificacao-etapa1.md`) | Renatho aprova | — | concluída (aprovada em 2026-12-24 com D1 a D4; GDD sem alteração) |
+| E1.1 | Contratos (`docs/propostas/2026-12-24-contratos-etapa1.md`), schemas e dados | Orquestrador, Dados | E1.0 | concluída (`docs/CONTRATOS.md` ainda sem a API nova: precisa de permissão do Renatho) |
+| E1.2 | Core: vizinhança e HP persistente (+ descanso, pular draft, energia 2/3) | Core, Testes, Interface | E1.1 | concluída |
+| E1.3 | Core: manias, herança, migração do save | Core, Dados | E1.2 | concluída. Regra de HP com bônus: o dano sofrido permanece (HP = máximo − dano, mínimo 1). Interpretações aprovadas |
+| E1.4 | Core: IV, deck 8+4, draft, coleiras, mapa sorteado | Core, Dados | E1.3 | concluída; interpretações de `reports/E1.4-core.md` aprovadas pelo Renatho em 2026-12-24 |
+| E1.5 | Testes e simulação (cada mania, cada par, valor do draft, IV) | Testes | E1.2 a E1.4 | concluída (2026-12-24, `pytest` 4057 verdes, 1 xfail, conferido; `reports/E1.5-testes.md`). **Run quase invencível: 2,1% (planejador), chefe é o muro; 5/5 e draft abaixo da meta.** Balanceamento aguarda o Renatho |
+| E1.6 | UI com ícones provisórios | Interface | E1.4 | concluída (`reports/E1.4-ui.md`). Pendente pequeno: cena de screenshot `criatorio_recusado` ainda usa conta do deck de 12 (`ui/scenes_hub.py`, teste xfail) |
+| E1.5b | Medir ajustes de manias e de dificuldade (nada é alterado sem aprovação) | Testes | E1.5 | concluída (2026-12-25, `pytest` 4116 verdes, conferido; `reports/E1.5b-testes.md`). Três pacotes chegam a ~30%; nenhum cumpre todas as metas. **Escolha do pacote e das manias aguarda o Renatho** |
+| E1.7a | Aplicar o pacote C de dificuldade | Dados, Core, Testes | E1.5b | concluída (2026-12-25, `pytest` 4130 verdes, conferido; `reports/E1.7a-testes.md`). Run 37% (planejador, meta 30); 5/5 +39 (meta 15 a 20). Ajustes de manias ainda não aplicados |
+| E1.7b | Ajustes de manias (Antissocial +1/+1; Sete vidas perde 2 ATK) | Dados, Core, UI, Testes | E1.7a | concluída (2026-12-25, `pytest` 4179 verdes, conferido; `reports/E1.7b-testes.md`). Run 31 a 33%; 5/5 +43 (meta 15 a 20), peso do IV aguarda o Renatho |
+| E1.7 | Revisão | Revisor | todas | concluída (2026-12-25, `pytest` 4179 verdes, conferido). Sem travamento nem perda de save. Abertos para o Renatho: texto do Fã de caixa vs Derruba-copos; fechar o jogo no meio da run perde a run (decisão de 2026-10-28 diz derrota com gatos); peso do IV. **Portão da etapa 1 aguarda o Renatho** |
+| E1.7d | Texto do Fã de caixa; fechar o jogo no meio da run conta como derrota | Dados, Interface, Testes | E1.7 | concluída (2026-12-25, `pytest` 4190 verdes, conferido). Processo morto, travamento ou aba fechada ainda perdem a run |
+| E1.8 | Build para teste externo e rodada com 5 a 8 pessoas | Build, Renatho | E1.7 | pendente |
+
+- **2026-12-24 (Renatho):** manias herdadas passam a ser o diferencial (no lugar da caça ao IV perfeito); vizinhança entra no combate; HP do Líder persiste na run; testar 8 gatos + 4 truques; Hora do Caos só depois das manias; 10b pausada; nome "Chaoscats" é provisório, mantido por ora; arte contratada só depois das demos funcionarem. GDD não alterado.
+- **2026-12-24 (Renatho):** "Aprovo tudo": as regras das interpretações da E1.4; alvo de **30% de vitória da run para a IA que planeja**; medir os três ajustes de manias (Sete vidas volta com −2 ATK; Antissocial +1/+1; Dorminhoco +3 em todos os ataques após acordar) e as alavancas de dificuldade, trazendo os números antes de mudar.
+- **2026-12-25 (Renatho):** "Aplicar o C". **Diverge do GDD** (avisado; GDD não alterado): Siamês e Sphynx do chefe deixam de ser IV 5/5 (agora 3/3); HP do Líder do jogador na run 40 (GDD: 20); batalhas comuns 12 (20); elite 18 (22); descanso cura 16.
+- **2026-12-25 (Renatho):** aplicar Antissocial +1/+1 e Sete vidas com −2 ATK ao se salvar (mínimo 1), mantendo o IV menor do chefe. Interpretação a confirmar: o mínimo vale sobre o ATK fixo, sem bônus temporários.
+- **2026-12-25 (Renatho):** corrigir só o texto do Fã de caixa; fechar o jogo no meio da run segue a decisão de 2026-10-28 (derrota, gatos pela distância); peso do IV fica como está e é observado no teste externo. Autorizado commit, envio e build.
+
 ## Decisões em aberto (do GDD)
 
 Consulte a seção "Pontos em aberto" do GDD. O orquestrador **não** decide nenhuma delas.

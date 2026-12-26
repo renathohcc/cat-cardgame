@@ -144,6 +144,11 @@ def pile_rect() -> pygame.Rect:
     return pygame.Rect(RIGHT_X, 390, RIGHT_W, 88)
 
 
+def collars_rect() -> pygame.Rect:
+    """Coleiras do jogador (lateral direita, acima do baralho): 4 por linha."""
+    return pygame.Rect(RIGHT_X + 2, 278, RIGHT_W - 4, 92)
+
+
 def energy_rect() -> pygame.Rect:
     """Faixa de energia (canto inferior direito, recorte pintado x778..955; gemas ate 7)."""
     return pygame.Rect(778, 486, 178, 50)

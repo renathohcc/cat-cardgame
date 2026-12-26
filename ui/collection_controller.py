@@ -15,10 +15,11 @@ from typing import Callable
 
 from core import (SaveData, autofill_deck, available_cats, can_donate, cat_stats,
                   donate_cat,
-                  donation_value, get_cat, new_run_from_save, rename_cat, save_deck_draft,
-                  set_deck)
+                  donation_value, get_cat, new_run_from_save, player_deck_size, player_tricks, rename_cat,
+                  save_deck_draft, set_deck)
 from core import Cat, Content, Run, Stats, breed_cfg
-from core.types import IllegalAction
+from core.duel import card_from_effect, card_from_special
+from core.types import Card, IllegalAction
 from ui import layout_hub as LH
 from ui.controller import Toast
 
@@ -45,7 +46,7 @@ class CollectionController:
         self.content = content
         self.save = save
         self.persist = persist
-        self.deck_size: int = content.rules["duel"]["deck_size"]
+        self.deck_size: int = player_deck_size(content)
         self.name_max: int = int((content.rules.get("meta") or {}).get("name_max_length", 16))
         ok = {c.id for c in available_cats(save)}
         self.picked: list[str] = []
@@ -198,6 +199,11 @@ class CollectionController:
     def deck_count(self) -> int:
         return len(self.picked)
 
+    def trick_cards(self) -> list[Card]:
+        """Cartas fixas que entram no deck da run junto com os gatos (`player_tricks`)."""
+        return [(card_from_special if cid in self.content.specials else card_from_effect)(self.content, cid)
+                for cid in player_tricks(self.content)]
+
     @property
     def deck_text(self) -> str:
         return f"Deck {self.deck_count}/{self.deck_size}"
@@ -324,8 +330,8 @@ class CollectionController:
         self._store_deck()
 
     def _store_deck(self) -> None:
-        """Guarda o deck no save e grava. `set_deck` exige 12; rascunho menor vai direto
-        (o contrato aceita `deck` com menos de 12 ids; so iniciar a run exige 12)."""
+        """Guarda o deck no save e grava. `set_deck` exige o deck cheio; rascunho menor vai direto
+        (o contrato aceita `deck` incompleto; so iniciar a run exige o deck cheio)."""
         if len(self.picked) == self.deck_size:
             set_deck(self.content, self.save, list(self.picked))
         else:
@@ -333,7 +339,7 @@ class CollectionController:
         self._persist()
 
     def do_donate(self) -> None:
-        """Doa o gato selecionado (`donate_cat`); a regra dos 12 adultos e do core."""
+        """Doa o gato selecionado (`donate_cat`); o minimo de adultos e regra do core."""
         self.confirm_donate = False
         cat = self.selected_cat()
         if cat is None:

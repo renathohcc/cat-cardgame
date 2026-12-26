@@ -39,7 +39,7 @@ def _col(h) -> None:
 
 SEED = 7
 SEM_GATOS = "Nenhum gato para adotar desta vez"
-MANTER_12 = "Precisa manter 12 adultos disponíveis."
+MANTER_8 = "Precisa manter 8 adultos disponíveis."
 
 
 @pytest.fixture(scope="module")
@@ -447,26 +447,29 @@ def test_doar_gato_do_deck_tira_do_deck_e_grava_rascunho(content, tmp_path):
     assert cid in h.col.picked and h.col.selected == cid
     h.click(("donate",))
     h.click(("donate_yes",))
-    assert cid not in h.col.picked and h.col.deck_count == 11
+    assert cid not in h.col.picked and h.col.deck_count == 7
     s = read_save(p, content)
-    assert cid not in s.deck and len(s.deck) == 11
+    assert cid not in s.deck and len(s.deck) == 7
     h2 = HubController(content, p, SEED, ai_delay=0.0)
     h2.click(("menu", "continue"))
     _col(h2)
-    assert h2.col.picked == s.deck and h2.col.deck_text == "Deck 11/12"
+    assert h2.col.picked == s.deck and h2.col.deck_text == "Deck 7/8"
 
 
-def test_doacao_recusada_com_12_adultos(content, tmp_path):
+def test_doacao_recusada_com_8_adultos(content, tmp_path):
     p = tmp_path / "save.json"
-    write_save(new_game(content, Random(SEED)), p)
+    s = new_game(content, Random(SEED))
+    s.cats = s.cats[:8]                                 # so o minimo
+    s.deck = [c.id for c in s.cats]
+    write_save(s, p)
     h = HubController(content, p, SEED, ai_delay=0.0)
     h.click(("menu", "continue"))
     _col(h)
     antes = p.read_bytes()
     h.click(("donate",))
     h.click(("donate_yes",))
-    assert h.col.toast is not None and h.col.toast.text == MANTER_12
-    assert len(h.save.cats) == 12 and h.col.coins == 0 and p.read_bytes() == antes
+    assert h.col.toast is not None and h.col.toast.text == MANTER_8
+    assert len(h.save.cats) == 8 and h.col.coins == 0 and p.read_bytes() == antes
 
 
 def test_doacao_na_colecao_sem_gato_selecionado_avisa(content):

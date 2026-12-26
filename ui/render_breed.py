@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import pygame
 
-from ui import font, layout_breed as LB, sprites, widgets as Wd
+from ui import font, layout_breed as LB, mania as M, sprites, widgets as Wd
 from ui.breed_controller import BreedController, BreedRow, NewsController
-from ui.render import UIState, mix_c, pulse, text_fit
-from ui.render_hub import SEX_NAME, sex_color
+from ui.render import UIState, mix_c, pulse
+from ui.render_hub import SEX_NAME, mania_hover, sex_color
 from ui.theme import C, H, NATURE_COLOR, W
 from ui.widgets import WHITE, button, panel
 
@@ -33,12 +33,14 @@ def _row(surf: pygame.Surface, bc: BreedController, row: BreedRow, side: str, i:
     x = r.x + 44
     ax = r.right - 8
     stats = f"{st.atk}/{st.hp}"
-    font.draw(surf, font.fit(row.label, ax - font.width(stats) - 12 - x), x, r.y + 4, C["text"], 1)
+    font.draw_box(surf, row.label, x, r.y + 4, C["text"], LB.row_mania_rect(side, i).x - 4 - x)
+    if cat.mania:
+        M.draw_icon(surf, cat.mania, LB.row_mania_rect(side, i).center)
     font.draw(surf, f"{st.atk}", ax - font.advance(f"/{st.hp}"), r.y + 4, C["atk"], 1, "right")
     font.draw(surf, f"/{st.hp}", ax, r.y + 4, C["hp"], 1, "right")
     y2 = r.y + 22
-    font.draw(surf, font.fit(row.breed, 100), x, y2, Wd.breed_color(cat.breed))
-    font.draw(surf, font.fit(bc.nature_name(cat), 70), x + 104, y2, NATURE_COLOR.get(cat.nature, C["text"]))
+    font.draw_box(surf, row.breed, x, y2, Wd.breed_color(cat.breed), 100)
+    font.draw_box(surf, bc.nature_name(cat), x + 104, y2, NATURE_COLOR.get(cat.nature, C["text"]), 70)
     Wd.stars(surf, r.x + 228, y2 + 2, cat.iv_atk, 1)
     Wd.stars(surf, r.x + 264, y2 + 2, cat.iv_hp, 1)
 
@@ -69,8 +71,12 @@ def _breeding_panel(surf: pygame.Surface, bc: BreedController, ui: UIState) -> N
         r = LB.couple_rect(i)
         pygame.draw.rect(surf, C["slot"], r, border_radius=4)
         pygame.draw.rect(surf, C["slot_edge"], r, 1, border_radius=4)
-        text_fit(surf, f"{bc.label(cp.male)} + {bc.label(cp.female)}", r.x + 8, r.y + 6, C["text"],
-                 r.w - 16, "left")
+        both = f"{bc.label(cp.male)} + {bc.label(cp.female)}"
+        if font.width(both) <= r.w - 16:
+            font.draw(surf, both, r.x + 8, r.y + 6, C["text"])
+        else:                                   # nomes longos: um por linha (o 2o ao lado do botao)
+            font.draw_box(surf, f"{bc.label(cp.male)} +", r.x + 8, r.y + 4, C["text"], r.w - 16)
+            font.draw_box(surf, bc.label(cp.female), r.x + 8, r.y + 17, C["text"], r.w - 130)
         n = cp.runs_left
         font.draw(surf, f"faltam {n} run{'s' if n != 1 else ''}", r.x + 8, r.y + 31, C["good"], 1)
         button(surf, LB.cancel_button(i), "CANCELAR", ui.mouse, enabled=cp.can_cancel, base=(110, 44, 52))
@@ -88,8 +94,8 @@ def _kitten_panel(surf: pygame.Surface, bc: BreedController) -> None:
     for i, (cat, left) in enumerate(ks[:LB.KITTENS_VISIBLE]):
         y = p.y + 34 + i * LB.KITTEN_H
         _small_cat(surf, cat.breed, p.x + 24, y + 16, kitten=True)
-        font.draw(surf, font.fit(bc.label(cat), 120), p.x + 44, y, Wd.breed_color(cat.breed), 1)
-        Wd.sex_badge(surf, p.x + 184, y + 5, cat.sex, 8)
+        font.draw_box(surf, bc.label(cat), p.x + 44, y, Wd.breed_color(cat.breed), 164)
+        Wd.sex_badge(surf, p.x + 220, y + 5, cat.sex, 8)
         font.draw(surf, f"{left} run{'s' if left != 1 else ''}", p.right - 10, y, C["good"], 1, "right")
         font.draw(surf, "ATK", p.x + 44, y + 16, C["atk"], 1)
         Wd.stars(surf, p.x + 82, y + 18, cat.iv_atk, 1)
@@ -114,9 +120,14 @@ def _couple_boxes(surf: pygame.Surface, bc: BreedController, p: pygame.Rect) -> 
         if cat is None:
             font.draw(surf, "escolha", box.centerx, box.y + 50, C["dim"], 1, "center")
             continue
-        Wd.cat_art(surf, cat.breed, pygame.Rect(box.centerx - 32, box.y + 4, 64, 64), bg=C["slot"])
-        text_fit(surf, bc.label(cat), box.centerx, box.y + 72, C["text"], box.w - 8, "center")
-        font.draw(surf, font.fit(bc.breed_name(cat), box.w - 8), box.centerx, box.y + 90, Wd.breed_color(cat.breed), 1, "center")
+        Wd.cat_art(surf, cat.breed, pygame.Rect(box.centerx - 24, box.y + 3, 48, 48), bg=C["slot"])
+        y = font.draw_box(surf, bc.label(cat), box.centerx, box.y + 54, C["text"], box.w - 8, 2,
+                          align="center", step=13)
+        font.draw_box(surf, bc.breed_name(cat), box.centerx, max(y + 1, box.y + 80), Wd.breed_color(cat.breed),
+                      box.w - 8, align="center")
+        if cat.mania:
+            mr = LB.couple_mania_rect(side)
+            M.label(surf, bc.content, cat.mania, mr.x, mr.y + 4, mr.w)
 
 
 def _ration_chips(surf: pygame.Surface, bc: BreedController, p: pygame.Rect, ui: UIState) -> None:
@@ -129,12 +140,16 @@ def _ration_chips(surf: pygame.Surface, bc: BreedController, p: pygame.Rect, ui:
         button(surf, r, txt, ui.mouse, enabled=usable, base=(46, 120, 80) if on else C["card"],
                edge=WHITE if on else C["panel_edge"])
     if bc.needs_choice and bc.pair() is not None:
-        font.draw(surf, "FIXAR QUAL IV?", p.x + 12, p.y + 226, C["dim"], 1)
-        for i, (stat, parent) in enumerate(LB.CHOICES):
-            on = bc.choice == (stat, parent)
-            txt = f"{stat.upper()} DO PAI" if parent == "father" else f"{stat.upper()} DA MÃE"
-            button(surf, LB.choice_chip(i), txt, ui.mouse, base=(46, 120, 80) if on else C["card"],
+        font.draw(surf, "HERDAR A MANIA DE QUEM?", p.x + 12, p.y + 226, C["dim"], 1)
+        for i, (parent, cat) in enumerate(zip(LB.CHOICES, bc.pair())):
+            on = bc.choice == parent
+            r = LB.choice_chip(i)
+            who = "PAI" if parent == "father" else "MÃE"
+            txt = f"{who}: {M.name(bc.content, cat.mania)}" if cat.mania else f"{who}: sem mania"
+            button(surf, r, txt, ui.mouse, base=(46, 120, 80) if on else C["card"],
                    edge=WHITE if on else C["panel_edge"])
+            if cat.mania:
+                M.draw_icon(surf, cat.mania, (r.x + 16, r.centery))
 
 
 def _side_panel(surf: pygame.Surface, bc: BreedController, ui: UIState) -> None:
@@ -189,31 +204,43 @@ def _odds_panel(surf: pygame.Surface, bc: BreedController, od) -> None:
         cx += seg
     pygame.draw.rect(surf, C["panel_edge"], bar, 1)
     for k, (bid, pr) in enumerate(items[:2]):
-        txt = font.fit(f"{_pct(pr)}% {bc.breed_name_of(bid)}", w // 2 - 4)
-        font.draw(surf, txt, x if k == 0 else p.right - 12, p.y + 37, Wd.breed_color(bid), 1, "left" if k == 0 else "right")
-    _iv_chart(surf, p.x, p.y + 60, "ATK", C["atk"], od.iv_atk, od.fixed.get("atk"))
-    _iv_chart(surf, p.x, p.y + 100, "HP", C["hp"], od.iv_hp, od.fixed.get("hp"))
-    y = p.y + 142
+        txt = f"{_pct(pr)}% {bc.breed_name_of(bid)}"
+        other = sum(font.width(f"{_pct(q)}% {bc.breed_name_of(b)}") for b, q in items[:2] if b != bid)
+        room = max(w - other - 8, w // 2 - 4)             # usa a sobra do outro rotulo
+        font.draw_box(surf, txt, x if k == 0 else p.right - 12, p.y + 37, Wd.breed_color(bid),
+                      room, align="left" if k == 0 else "right")
+    _iv_chart(surf, p.x, p.y + 58, "ATK", C["atk"], od.iv_atk, od.fixed.get("atk"))
+    _iv_chart(surf, p.x, p.y + 94, "HP", C["hp"], od.iv_hp, od.fixed.get("hp"))
+    y = p.y + 128
     avg = f"{od.litter_expected:.1f}".replace(".", ",")
-    lines = [(f"Ninhada: {od.litter_min} a {od.litter_max} (média {avg})", C["text"]),
-             (f"Mutação por IV: {_pct(od.mutation)}%", C["good"] if bc.ration and od.mutation > 0.1 else C["text"]),
-             (f"Tempo: {od.runs} run{'s' if od.runs != 1 else ''}"
-              + (f" (sem ração: {od.runs_without_ration})" if od.runs != od.runs_without_ration else ""),
-              C["good"] if od.runs != od.runs_without_ration else C["text"])]
-    fx = [f"{k.upper()} fixado em {v}" for k, v in od.fixed.items() if v is not None]
-    if fx:
-        lines.append((" · ".join(fx) + ", ninhada toda", C["good"]))
-    elif bc.basket:
-        lines.append(("Filhotes vão para a cesta.", C["dim"]))
-    for ln, colr in lines[:4]:
-        font.draw(surf, font.fit(ln, w), x, y, colr, 1)
-        y += 14
+    font.draw_box(surf, f"Ninhada: {od.litter_min} a {od.litter_max} (média {avg})", x, y, C["text"], w)
+    font.draw_box(surf, f"Mutação por IV: {_pct(od.mutation)}%", x, y + 14,
+                  C["good"] if bc.ration and od.mutation > 0.1 else C["text"], w)
+    faster = od.runs != od.runs_without_ration
+    time = f"Tempo: {od.runs} run{'s' if od.runs != 1 else ''}" + (f" (era {od.runs_without_ration})" if faster else "")
+    font.draw_box(surf, time, x, y + 28, C["good"] if faster else C["text"], w)
+    _mania_odds(surf, bc, od, x, y + 44, w)
+
+
+def _mania_odds(surf: pygame.Surface, bc: BreedController, od, x: int, y: int, w: int) -> None:
+    """Mania do filhote (core: BreedOdds.mania): as mais provaveis e o resto somado."""
+    head, rest = bc.mania_odds(od)
+    if not head:
+        return
+    pygame.draw.line(surf, C["slot_edge"], (x, y - 4), (x + w, y - 4))
+    for k, (mid, pr) in enumerate(head):
+        cy = y + 2 + k * 17
+        M.label(surf, bc.content, mid, x, cy, w - 90)
+        pct = f"{_pct(pr)}%"
+        font.draw(surf, pct, x + w, cy, WHITE, 1, "right")
+    if rest > 0.0005:
+        font.draw(surf, f"Outra mania qualquer: {_pct(rest)}%", x, y + 2 + len(head) * 17, C["dim"], 1)
 
 
 def draw_breed(surf: pygame.Surface, bc: BreedController, ui: UIState) -> None:
     Wd.title(surf, "BREED", 22, 14, C["text"], 2)
-    font.draw(surf, font.fit(f"Adultos livres {bc.free_adults()} (mín. {bc.cfg['min_adults_after_breed']} fora do casal)", 560),
-              W - 24, 22, C["dim"], 1, "right")
+    font.draw_box(surf, f"Adultos livres {bc.free_adults()} (mín. {bc.cfg['min_adults_after_breed']} fora do casal)",
+                  W - 24, 22, C["dim"], 560, align="right")
     for side in ("M", "F"):
         _list(surf, bc, side, ui)
     _breeding_panel(surf, bc, ui)
@@ -223,6 +250,10 @@ def draw_breed(surf: pygame.Surface, bc: BreedController, ui: UIState) -> None:
     else:
         _kitten_panel(surf, bc)
     _side_panel(surf, bc, ui)
+    hover = [(LB.row_mania_rect(side, i), row.cat.mania)
+             for side in ("M", "F") for i, row in enumerate(bc.visible_rows(side))]
+    hover += [(LB.couple_mania_rect(side), c.mania) for side in ("M", "F") if (c := bc.selected(side))]
+    mania_hover(surf, bc.content, hover, ui.mouse)
     Wd.toast(surf, bc.toast, H - 40)
 
 
@@ -251,6 +282,9 @@ def draw_news(surf: pygame.Surface, nc: NewsController, ui: UIState) -> None:
         y += 20
         Wd.wrap_lines(surf, "; ".join(labels), 40, y, W - 80, C["text"], 1, 2, 16)
     button(surf, LB.news_button(), "CONTINUAR", ui.mouse)
+    rows = [(pygame.Rect(24, 92 + i * LB.NEWS_ROW_H, W - 48, LB.NEWS_ROW_H - 4), c.mania)
+            for i, c in enumerate(nc.born[:LB.NEWS_ROWS_MAX])]
+    mania_hover(surf, nc.content, rows, ui.mouse)
     Wd.toast(surf, nc.toast, H - 40)
 
 
@@ -269,10 +303,14 @@ def _news_row(surf: pygame.Surface, nc: NewsController, cat, y: int, ui: UIState
     if spr is not None:
         surf.blit(spr, spr.get_rect(center=(r.x + 34, r.centery)))
     cy = r.centery - font.CAP_H // 2
-    font.draw(surf, font.fit(nc.breed_name(cat), 190), r.x + 72, cy, Wd.breed_color(cat.breed), 1)
+    if cat.mania:
+        font.draw_box(surf, nc.breed_name(cat), r.x + 72, cy - 10, Wd.breed_color(cat.breed), 190)
+        M.label(surf, nc.content, cat.mania, r.x + 72, cy + 10, 200)
+    else:
+        font.draw_box(surf, nc.breed_name(cat), r.x + 72, cy, Wd.breed_color(cat.breed), 190)
     Wd.sex_badge(surf, r.x + 292, r.centery, cat.sex)
     font.draw(surf, SEX_NAME[cat.sex], r.x + 308, cy, sex_color(cat.sex), 1)
-    font.draw(surf, font.fit(nc.nature_name(cat), 110), r.x + 400, cy, NATURE_COLOR.get(cat.nature, C["text"]), 1)
+    font.draw_box(surf, nc.nature_name(cat), r.x + 400, cy, NATURE_COLOR.get(cat.nature, C["text"]), 104)
     font.draw(surf, "ATK", r.x + 510, cy, C["atk"], 1)
     Wd.stars(surf, r.x + 550, r.centery - 5, cat.iv_atk, 2)
     font.draw(surf, "HP", r.x + 630, cy, C["hp"], 1)

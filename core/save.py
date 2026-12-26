@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -12,14 +13,15 @@ from pathlib import Path
 from random import Random
 from typing import Any
 
-from core.cats import roll_cat
+from core.cats import roll_cat, roll_mania
+from core.content import player_deck_size
 from core.types import Cat, Content
 
 __all__ = ["SaveData", "new_game", "save_to_dict", "save_from_dict",
            "write_save", "read_save", "meta_cfg", "start_cats", "name_max_length",
            "SCHEMA_VERSION", "migrate_save_dict"]
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _V1_KEYS = ("schema_version", "cats", "deck", "coins", "next_cat_id", "breeding",
             "pity", "progress", "dex", "items", "settings")
@@ -29,7 +31,8 @@ _HISTORY_KEYS = ("runs", "duels_won", "bosses_defeated")
 _LIFETIME_KEYS = ("runs_completed", "duels_won")
 _CAT_REQUIRED = ("id", "breed", "sex", "nature", "iv_atk", "iv_hp", "stage",
                  "rest_runs_left", "runs_as_kitten", "generation", "parents", "history")
-_CAT_KEYS = _CAT_REQUIRED + ("name",)
+_CAT_KEYS = _CAT_REQUIRED + ("name", "mania")
+_OLD_VERSIONS = (1, 2)
 
 
 @dataclass
@@ -57,6 +60,7 @@ class SaveData:
         "runs_completed": 0, "duels_won": 0})
     legacy_capacity: int = 0            # vagas extras de saves v1 (ausente = 0)
     migrated_from: int | None = None    # versao lida do arquivo, se foi migrado (nao serializa)
+    deck_trimmed: int = 0     # gatos tirados do deck ao abrir (deck menor agora; nao serializa)
 
 
 def register_dex(save: SaveData, cat: Cat) -> None:
@@ -101,7 +105,7 @@ def new_game(content: Content, rng: Random) -> SaveData:
         save.next_cat_id += 1
         save.cats.append(cat)
         register_dex(save, cat)
-    save.deck = [c.id for c in save.cats][: content.rules["duel"]["deck_size"]]
+    save.deck = [c.id for c in save.cats][: player_deck_size(content)]
     return save
 
 
@@ -110,8 +114,9 @@ def _cat_to_dict(c: Cat) -> dict[str, Any]:
     d = asdict(c)
     d["parents"] = list(c.parents)
     d["history"] = dict(c.history)
-    if d.get("name") is None:
-        d.pop("name", None)
+    for optional in ("name", "mania"):
+        if d.get(optional) is None:
+            d.pop(optional, None)
     return d
 
 
@@ -194,7 +199,13 @@ def _cat_from_dict(d: Any, i: int, content: Content | None) -> Cat:
     name = d.get("name")
     if "name" in d and (not isinstance(name, str) or not name):
         raise ValueError(f"save invalido: {where}.name deve ser texto nao vazio")
+    mania = d.get("mania")
+    if "mania" in d and (not isinstance(mania, str) or not _ID_RE.match(mania)):
+        raise ValueError(f"save invalido: {where}.mania invalida: {mania!r}")
     if content is not None:
+        if content.manias and mania not in content.manias:
+            raise ValueError(f"save invalido: {where}: mania ausente ou inexistente "
+                             f"({mania!r})")
         if d["breed"] not in content.breeds:
             raise ValueError(f"save invalido: {where}: raca inexistente '{d['breed']}'")
         if d["nature"] not in content.natures:
@@ -205,20 +216,27 @@ def _cat_from_dict(d: Any, i: int, content: Content | None) -> Cat:
                parents=parents, history=history,
                iv_atk=_int(d["iv_atk"], f"{where}.iv_atk", 1, 5),
                iv_hp=_int(d["iv_hp"], f"{where}.iv_hp", 1, 5),
-               stage=d["stage"], name=name,
+               stage=d["stage"], name=name, mania=mania,
                rest_runs_left=_int(d["rest_runs_left"], f"{where}.rest_runs_left", 0),
                runs_as_kitten=_int(d["runs_as_kitten"], f"{where}.runs_as_kitten", 0))
 
 
-def save_from_dict(d: Any, content: Content | None = None) -> SaveData:
-    """Valida e constroi o SaveData. Com `content`, confere tambem raca/natureza
-    existentes e o tamanho maximo do deck. Erro -> ValueError."""
+def _is_old_version(version: Any) -> bool:
+    return (isinstance(version, int) and not isinstance(version, bool)
+            and version in _OLD_VERSIONS)
+
+
+def save_from_dict(d: Any, content: Content | None = None,
+                   rng: Random | None = None) -> SaveData:
+    """Valida e constroi o SaveData. Com `content`, confere tambem raca/natureza/
+    mania existentes e o tamanho maximo do deck. Save v1/v2 e migrado (`rng`: ver
+    `migrate_save_dict`; sem `content` as manias nao sao sorteadas). Erro -> ValueError."""
     if not isinstance(d, dict):
         raise ValueError("save invalido: raiz deve ser objeto")
     version = d.get("schema_version")
     migrated_from: int | None = None
-    if isinstance(version, int) and not isinstance(version, bool) and version == 1:
-        d, migrated_from = migrate_save_dict(d, content), 1
+    if _is_old_version(version):
+        d, migrated_from = migrate_save_dict(d, content, rng), version
     elif version != SCHEMA_VERSION or isinstance(version, bool):
         raise ValueError(f"versao de save desconhecida: {version!r}")
     missing = [k for k in _KEYS if k not in d]
@@ -239,7 +257,8 @@ def save_from_dict(d: Any, content: Content | None = None) -> SaveData:
     deck = d["deck"]
     if len(set(map(str, deck))) != len(deck):
         raise ValueError("save invalido: deck com ids repetidos")
-    if content is not None and len(deck) > content.rules["duel"]["deck_size"]:
+    if content is not None and len(deck) > max(content.rules["duel"]["deck_size"],
+                                               player_deck_size(content)):
         raise ValueError("save invalido: deck maior que rules.duel.deck_size")
     for cid in deck:
         cat = by_id.get(cid) if isinstance(cid, str) else None
@@ -294,6 +313,10 @@ def save_from_dict(d: Any, content: Content | None = None) -> SaveData:
             raise ValueError(f"save invalido: dex.{k} deve ser lista")
     if not isinstance(items.get("nature_item"), bool):
         raise ValueError("save invalido: items.nature_item deve ser booleano")
+    trimmed = 0
+    if content is not None:       # deck salvo com o tamanho antigo: os gatos ficam na colecao
+        trimmed = max(0, len(deck) - player_deck_size(content))
+        deck = deck[: player_deck_size(content)]
     econ = _economy_from_dict(d, content)
     econ["legacy_capacity"] = _int(d.get("legacy_capacity", 0), "legacy_capacity", 0)
     return SaveData(cats=cats, deck=list(deck), coins=_int(d["coins"], "coins", 0),
@@ -301,14 +324,14 @@ def save_from_dict(d: Any, content: Content | None = None) -> SaveData:
                     pity=copy.deepcopy(pity), progress=copy.deepcopy(progress),
                     dex=copy.deepcopy(dex), items=copy.deepcopy(items),
                     settings=copy.deepcopy(settings), pending_adoption=pending,
-                    migrated_from=migrated_from, **econ)
+                    migrated_from=migrated_from, deck_trimmed=trimmed, **econ)
 
 
 def _check_ration_choice(rc: Any, i: int) -> None:
     if rc is None:
         return
-    if (not isinstance(rc, dict) or set(rc) != {"stat", "parent"}
-            or rc["stat"] not in ("atk", "hp") or rc["parent"] not in ("father", "mother")):
+    if (not isinstance(rc, dict) or set(rc) != {"parent"}
+            or rc["parent"] not in ("father", "mother")):
         raise ValueError(f"save invalido: breeding[{i}].ration_choice invalida")
 
 
@@ -343,11 +366,46 @@ def _check_shop_ids(content: Content, areas: list[str], decos: list[str],
                 raise ValueError(f"save invalido: {label} inexistente '{i}'")
 
 
-def migrate_save_dict(d: dict[str, Any], content: Content | None = None) -> dict[str, Any]:
-    """Save v1 -> v2 (copia; nao muta `d`). Acrescenta so os campos novos com
-    valores neutros; qualquer defeito do v1 continua para a validacao reclamar."""
+def migrate_save_dict(d: dict[str, Any], content: Content | None = None,
+                      rng: Random | None = None) -> dict[str, Any]:
+    """Save v1/v2 -> v3 (copia; nao muta `d`). Acrescenta so os campos novos;
+    qualquer defeito do arquivo antigo continua para a validacao reclamar.
+
+    As manias dos gatos existentes sao sorteadas com `rng`. Sem `rng`, a semente
+    vem do proprio conteudo do save: reler o mesmo arquivo antigo da as mesmas
+    manias (fechar sem gravar nao permite sortear de novo)."""
     out = copy.deepcopy(d)
+    if out.get("schema_version") == 1:
+        _migrate_v1(out, content)
+    if rng is None:
+        rng = Random(_digest(d))
+    _migrate_v2(out, content, rng)
     out["schema_version"] = SCHEMA_VERSION
+    return out
+
+
+def _digest(d: dict[str, Any]) -> int:
+    text = json.dumps(d, sort_keys=True, default=str)
+    return int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
+
+
+def _migrate_v2(out: dict[str, Any], content: Content | None, rng: Random) -> None:
+    """Mania para cada gato; escolha de IV em casal aberto vira a do mesmo pai."""
+    pend = out.get("pending_adoption")
+    cats = _dict_items(out.get("cats"))
+    if isinstance(pend, dict):
+        cats += _dict_items(pend.get("cats"))
+    if content is not None and content.manias:
+        for c in cats:
+            if "mania" not in c:
+                c["mania"] = roll_mania(content, rng)
+    for b in _dict_items(out.get("breeding")):
+        rc = b.get("ration_choice")
+        if isinstance(rc, dict) and set(rc) == {"stat", "parent"} and rc["stat"] in ("atk", "hp"):
+            b["ration_choice"] = {"parent": rc["parent"]}
+
+
+def _migrate_v1(out: dict[str, Any], content: Content | None) -> None:
     for c in _dict_items(out.get("cats")):
         _add_lineage(c)
     pend = out.get("pending_adoption")
@@ -365,7 +423,6 @@ def migrate_save_dict(d: dict[str, Any], content: Content | None = None) -> dict
     out.setdefault("first_league_win_claimed", False)
     out.setdefault("lifetime", {"runs_completed": 0, "duels_won": 0})
     _add_legacy_capacity(out, content)
-    return out
 
 
 def _add_legacy_capacity(out: dict[str, Any], content: Content | None) -> None:
@@ -424,28 +481,34 @@ def _pending_from_dict(p: Any, content: Content | None,
 
 
 # ------------------------------------------------------------ arquivo
-def _is_v1_file(path: Path) -> bool:
+def _old_version_of(path: Path) -> int | None:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return None
     v = raw.get("schema_version") if isinstance(raw, dict) else None
-    return v == 1 and not isinstance(v, bool)
+    return v if _is_old_version(v) else None
+
+
+def backup_path(path: str | Path, version: int) -> Path:
+    """`save.json` -> `save.v<version>.bak` (mesma pasta)."""
+    path = Path(path)
+    return path.with_name(f"{path.stem}.v{version}.bak")
 
 
 def v1_backup_path(path: str | Path) -> Path:
-    """`save.json` -> `save.v1.bak` (mesma pasta)."""
-    path = Path(path)
-    return path.with_name(path.stem + ".v1.bak")
+    return backup_path(path, 1)
 
 
-def _backup_v1(path: Path) -> str | None:
-    """Se `path` guarda um save v1, preserva em `<nome>.v1.bak` (atomico). O primeiro
-    v1 vale: se o backup ja existe, nao e sobrescrito. Devolve aviso ou None."""
+def _backup_old(path: Path) -> str | None:
+    """Se `path` guarda um save v1/v2, preserva em `<nome>.v<n>.bak` (atomico). O
+    primeiro vale: se o backup ja existe, nao e sobrescrito. Devolve aviso ou None."""
+    version = None
     try:
-        if not path.is_file() or not _is_v1_file(path):
+        version = _old_version_of(path) if path.is_file() else None
+        if version is None:
             return None
-        dest = v1_backup_path(path)
+        dest = backup_path(path, version)
         if dest.exists():
             return None
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=dest.name + ".", suffix=".tmp")
@@ -460,17 +523,17 @@ def _backup_v1(path: Path) -> str | None:
                 pass
             raise
     except OSError as e:
-        return f"nao foi possivel guardar o backup do save v1: {e}"
+        return f"nao foi possivel guardar o backup do save v{version or ''}: {e}"
     return None
 
 
 def write_save(save: SaveData, path: str | Path) -> str | None:
     """Escrita atomica: temporario na mesma pasta + replace. Se o arquivo atual e um
-    save v1, antes o preserva em `<nome>.v1.bak`. Devolve um aviso (texto) se esse
+    save v1/v2, antes o preserva em `<nome>.v<n>.bak`. Devolve um aviso (texto) se esse
     backup falhou; a gravacao segue mesmo assim."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    warning = _backup_v1(path)
+    warning = _backup_old(path)
     text = json.dumps(save_to_dict(save), ensure_ascii=False, indent=2)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
@@ -488,7 +551,8 @@ def write_save(save: SaveData, path: str | Path) -> str | None:
     return warning
 
 
-def read_save(path: str | Path, content: Content | None = None) -> SaveData:
+def read_save(path: str | Path, content: Content | None = None,
+              rng: Random | None = None) -> SaveData:
     path = Path(path)
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -496,4 +560,4 @@ def read_save(path: str | Path, content: Content | None = None) -> SaveData:
         raise ValueError(f"save ausente: {path}") from None
     except json.JSONDecodeError as e:
         raise ValueError(f"save com JSON invalido em {path}: {e}") from e
-    return save_from_dict(raw, content)
+    return save_from_dict(raw, content, rng)

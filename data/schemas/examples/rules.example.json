@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "run_hp": {"rest_heal": 16, "leader_hp": 40},
   "duel": {
     "leader_hp": 20,
     "slots": 5,

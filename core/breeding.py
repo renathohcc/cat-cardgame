@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from random import Random
 from typing import Any
 
+from core.cats import roll_mania
 from core.collection import available_cats, get_cat
+from core.content import player_deck_size
 from core.kennel import couples_allowed, kennel_over_limit
 from core.prestige import update_prestige
-from core.rations import (IvChoice, breed_runs_for, check_choice, choice_from_dict,
+from core.rations import (ParentChoice, breed_runs_for, check_choice, choice_from_dict,
                           choice_to_dict, mutation_for)
 from core.save import SaveData, format_cat_id, register_dex
 from core.shop import ration_stock
@@ -36,7 +38,9 @@ def breed_cfg(content: Content) -> dict[str, Any]:
         "litter_max": int(_num(cfg.get("litter_max"), 3)),
         "mother_breed_chance": _num(cfg.get("mother_breed_chance"), 0.6),
         "min_nodes_for_run_count": int(_num(cfg.get("min_nodes_for_run_count"), 1)),
-        "min_adults_after_breed": int(_num(cfg.get("min_adults_after_breed"), 12)),
+        # nunca abaixo do numero de gatos do deck do jogador
+        "min_adults_after_breed": max(player_deck_size(content),
+                                      int(_num(cfg.get("min_adults_after_breed"), 0))),
         "iv_max": int((content.rules.get("stats", {}) or {}).get("iv_max", 5)),
     }
 
@@ -80,13 +84,13 @@ def initial_runs(content: Content, ration_id: str | None = None) -> int:
 
 def can_start_breed(content: Content, save: SaveData, male_id: str, female_id: str,
                     ration: str | None = None,
-                    choice: IvChoice | None = None) -> tuple[bool, str]:
+                    choice: ParentChoice | None = None) -> tuple[bool, str]:
     """(ok, motivo): `can_breed` + gatil sem excesso + casais paralelos + racao."""
     return _check_start(content, save, male_id, female_id, ration, choice, True)
 
 
 def _check_start(content: Content, save: SaveData, male_id: str, female_id: str,
-                 ration: str | None, choice: IvChoice | None,
+                 ration: str | None, choice: ParentChoice | None,
                  limits: bool) -> tuple[bool, str]:
     ok, reason = can_breed(content, save, male_id, female_id)
     if not ok:
@@ -106,7 +110,7 @@ def _check_start(content: Content, save: SaveData, male_id: str, female_id: str,
 
 
 def start_breed(content: Content, save: SaveData, male_id: str, female_id: str,
-                ration: str | None = None, choice: IvChoice | None = None,
+                ration: str | None = None, choice: ParentChoice | None = None,
                 enforce_limits: bool = True) -> None:
     """Abre o breed. `ration` (id de shop.json) e opcional; gasta 1 do estoque e
     grava no casal. A Racao Escolha exige `choice`. Por padrao (`enforce_limits=True`)
@@ -142,7 +146,7 @@ def cancel_breed(content: Content, save: SaveData, male_id: str, female_id: str)
 
 def breeding_status(save: SaveData, content: Content | None = None) -> list[dict[str, Any]]:
     """Para a UI: [{"male": Cat, "female": Cat, "runs_left": int, "ration": id|None,
-    "choice": IvChoice|None}] (ration/choice so resolvem com `content`)."""
+    "choice": ParentChoice|None}] (ration/choice so resolvem com `content`)."""
     out = []
     for b in save.breeding:
         ration, choice = b.get("ration"), choice_from_dict(b.get("ration_choice"))
@@ -152,41 +156,51 @@ def breeding_status(save: SaveData, content: Content | None = None) -> list[dict
 
 
 def _kitten_iv(rng: Random, father_iv: int, mother_iv: int, mutation: float,
-               fixed: int | None = None, cap: int = 5) -> int:
-    if fixed is not None:        # Racao Escolha: valor do pai escolhido, sem mutacao
-        return fixed
+               cap: int = 5) -> int:
     iv = father_iv if rng.random() < 0.5 else mother_iv
     if rng.random() < mutation:
         iv = min(cap, iv + 1)
     return iv
 
 
-def _fixed_ivs(male: Cat, female: Cat, choice: IvChoice | None) -> dict[str, int | None]:
-    fixed: dict[str, int | None] = {"atk": None, "hp": None}
+def _kitten_mania(content: Content, rng: Random, male: Cat, female: Cat,
+                  choice: ParentChoice | None) -> str | None:
+    """Racao Escolha: a mania do pai escolhido. Senao, rules.manias: mae, pai ou
+    uma nova entre todas. Pai sem mania cai no sorteio uniforme."""
+    if not content.manias:
+        return None
     if choice is not None:
-        parent = male if choice.parent == "father" else female
-        fixed[choice.stat] = parent.iv_atk if choice.stat == "atk" else parent.iv_hp
-    return fixed
+        chosen = male.mania if choice.parent == "father" else female.mania
+    else:
+        cfg = content.rules["manias"]
+        roll = rng.random()
+        if roll < cfg["mother_chance"]:
+            chosen = female.mania
+        elif roll < cfg["mother_chance"] + cfg["father_chance"]:
+            chosen = male.mania
+        else:
+            chosen = None
+    return chosen or roll_mania(content, rng)
 
 
 def _birth(content: Content, save: SaveData, rng: Random, male: Cat, female: Cat,
            cfg: dict[str, Any], ration: str | None = None,
-           choice: IvChoice | None = None) -> list[Cat]:
+           choice: ParentChoice | None = None) -> list[Cat]:
     n = rng.randint(cfg["litter_min"], cfg["litter_max"])
     mutation = mutation_for(content, cfg["mutation_chance"], ration)
-    fixed = _fixed_ivs(male, female, choice)
     generation = max(male.generation, female.generation) + 1
     kittens: list[Cat] = []
     for _ in range(n):
         breed = female.breed if rng.random() < cfg["mother_breed_chance"] else male.breed
         sex = rng.choice(("M", "F"))
         nature = rng.choice(list(content.natures))
-        iv_atk = _kitten_iv(rng, male.iv_atk, female.iv_atk, mutation, fixed["atk"], cfg["iv_max"])
-        iv_hp = _kitten_iv(rng, male.iv_hp, female.iv_hp, mutation, fixed["hp"], cfg["iv_max"])
+        iv_atk = _kitten_iv(rng, male.iv_atk, female.iv_atk, mutation, cfg["iv_max"])
+        iv_hp = _kitten_iv(rng, male.iv_hp, female.iv_hp, mutation, cfg["iv_max"])
         cat = Cat(id=format_cat_id(save.next_cat_id), breed=breed, sex=sex,
                   nature=nature, iv_atk=iv_atk, iv_hp=iv_hp, stage="kitten",
                   rest_runs_left=0, runs_as_kitten=0, generation=generation,
-                  parents=[male.id, female.id])
+                  parents=[male.id, female.id],
+                  mania=_kitten_mania(content, rng, male, female, choice))
         save.next_cat_id += 1
         save.cats.append(cat)
         register_dex(save, cat)

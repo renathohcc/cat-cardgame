@@ -6,9 +6,9 @@ import pygame
 from ui.theme import H, W
 
 # ------------------------------------------------------------------ mapa
-NODE_W, NODE_H = 132, 88
-MAP_X0, MAP_X1 = 96, 864            # centros da primeira e da ultima camada
-MAP_Y0, MAP_Y1 = 132, 410           # faixa vertical dos nos
+NODE_W, NODE_H = 96, 104            # 8 camadas lado a lado, ate 3 nos por camada
+MAP_X0, MAP_X1 = 60, 900            # centros da primeira e da ultima camada
+MAP_Y0, MAP_Y1 = 58, 434            # faixa vertical dos nos
 
 
 def node_rect(layer: int, idx: int, n_in_layer: int, n_layers: int) -> pygame.Rect:
@@ -46,8 +46,56 @@ def draft_pick_rect(i: int, n: int) -> pygame.Rect:
     return pygame.Rect(r.x, r.bottom + 6, r.w, 38)
 
 
-def draft_deck_rect() -> pygame.Rect:
-    return pygame.Rect(12, 448, W - 24, 82)
+def draft_deck_rect(can_skip: bool = False) -> pygame.Rect:
+    return pygame.Rect(12, 448, W - 24 - (SKIP_W + 8 if can_skip else 0), 82)
+
+
+SKIP_W = 160
+
+
+def draft_skip_rect() -> pygame.Rect:
+    return pygame.Rect(W - 12 - SKIP_W, 466, SKIP_W, 48)
+
+
+def leader_hp_rect() -> pygame.Rect:
+    """HP do Lider entre duelos: canto superior direito do mapa, draft e descanso."""
+    return pygame.Rect(W - 212, 8, 200, 40)
+
+
+# ------------------------------------------------------------------ descanso
+REST_Y, REST_H = 96, 300
+
+
+def rest_card_rect(i: int, n: int) -> pygame.Rect:
+    total = (n - 1) * DRAFT_PITCH + DRAFT_W
+    return pygame.Rect((W - total) // 2 + i * DRAFT_PITCH, REST_Y, DRAFT_W, REST_H)
+
+
+def rest_button_rect(i: int, n: int) -> pygame.Rect:
+    r = rest_card_rect(i, n)
+    return pygame.Rect(r.x + 16, r.bottom - 58, r.w - 32, 42)
+
+
+REMOVE_COLS = 4
+REMOVE_AREA = pygame.Rect(12, 76, W - 24, 328)
+
+
+def remove_item_rect(i: int, n: int) -> pygame.Rect:
+    """Celula i da grade de remocao; a altura encolhe para caber `n` cartas."""
+    rows = max(1, -(-n // REMOVE_COLS))
+    pitch = min(56, REMOVE_AREA.h // rows)
+    w = (REMOVE_AREA.w - 8 * (REMOVE_COLS - 1)) // REMOVE_COLS
+    return pygame.Rect(REMOVE_AREA.x + (i % REMOVE_COLS) * (w + 8),
+                       REMOVE_AREA.y + (i // REMOVE_COLS) * pitch, w, pitch - 4)
+
+
+def remove_info_rect() -> pygame.Rect:
+    return pygame.Rect(12, 410, W - 24, 62)
+
+
+def remove_buttons() -> dict[str, pygame.Rect]:
+    return {"rest_remove": pygame.Rect(W // 2 - 280, 480, 270, 48),
+            "rest_back": pygame.Rect(W // 2 + 10, 480, 270, 48)}
 
 
 # ------------------------------------------------------------------ fim da run
@@ -69,8 +117,11 @@ def quit_buttons() -> dict[str, pygame.Rect]:
 
 def hit_test(pos: tuple[int, int], screen: str, *, nodes: list[tuple[str, pygame.Rect]] | None = None,
              n_draft: int = 0, selected: int | None = None, confirm: bool = False,
-             finished: bool = False) -> tuple | None:
-    """Elemento sob `pos` nas telas da run (o duelo usa `layout.hit_test`)."""
+             finished: bool = False, can_skip: bool = False,
+             rest_choices: tuple[str, ...] = (), rest_refs: list[str] | None = None,
+             rest_selected: str | None = None) -> tuple | None:
+    """Elemento sob `pos` nas telas da run (o duelo usa `layout.hit_test`).
+    `rest_refs` nao-None = lista de remocao do descanso aberta."""
     if confirm:
         for name, r in quit_buttons().items():
             if r.collidepoint(pos):
@@ -89,6 +140,26 @@ def hit_test(pos: tuple[int, int], screen: str, *, nodes: list[tuple[str, pygame
         for i in range(n_draft):
             if draft_card_rect(i, n_draft).collidepoint(pos):
                 return ("draft_card", i)
+        if can_skip and draft_skip_rect().collidepoint(pos):
+            return ("draft_skip",)
+    elif screen == "collar":
+        if selected is not None and 0 <= selected < n_draft and \
+                draft_pick_rect(selected, n_draft).collidepoint(pos):
+            return ("collar_pick", selected)
+        for i in range(n_draft):
+            if draft_card_rect(i, n_draft).collidepoint(pos):
+                return ("collar_card", i)
+    elif screen == "rest" and rest_refs is None:
+        for i, opt in enumerate(rest_choices):
+            if rest_button_rect(i, len(rest_choices)).collidepoint(pos):
+                return ("rest_opt", opt)
+    elif screen == "rest":
+        for name, r in remove_buttons().items():
+            if r.collidepoint(pos) and (name == "rest_back" or rest_selected is not None):
+                return (name,)
+        for i, ref in enumerate(rest_refs):
+            if remove_item_rect(i, len(rest_refs)).collidepoint(pos):
+                return ("rest_ref", ref)
     elif screen == "finished" or finished:
         for name, r in end_buttons().items():
             if r.collidepoint(pos):

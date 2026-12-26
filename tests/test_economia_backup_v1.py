@@ -43,7 +43,7 @@ def test_gravar_sobre_v1_cria_save_v1_bak_identico_ao_original(c, tmp_path):
     assert write_save(s, p) is None
     bak = tmp_path / "save.v1.bak"
     assert bak.read_bytes() == original and versao(bak) == 1
-    assert versao(p) == 2
+    assert versao(p) == 3
 
 
 def test_apenas_ler_um_v1_nao_cria_backup_nem_altera_o_arquivo(c, tmp_path):
@@ -72,12 +72,12 @@ def test_backup_existente_nunca_e_sobrescrito_por_outro_v1(c, tmp_path):
     write_save(read_save(p, c), p)
     assert bak.read_bytes() == b"backup mais antigo"
     assert not list(tmp_path.glob("*.v1.1.bak"))              # sem copias numeradas
-    assert versao(p) == 2                                      # mas o save novo foi gravado
+    assert versao(p) == 3                                      # mas o save novo foi gravado
 
 
-def test_v1_gravado_de_novo_por_cima_de_v2_nao_gera_backup_a_toa(c, tmp_path):
+def test_v1_gravado_de_novo_por_cima_de_v3_nao_gera_backup_a_toa(c, tmp_path):
     p = tmp_path / "save.json"
-    write_save(new_game(c, Random(1)), p)                       # v2 desde o inicio
+    write_save(new_game(c, Random(1)), p)                       # v3 desde o inicio
     write_save(new_game(c, Random(2)), p)
     assert not (tmp_path / "save.v1.bak").exists()
 
@@ -99,7 +99,7 @@ def test_save_corrompido_no_destino_nao_gera_backup_v1_e_grava_normalmente(c, tm
     p = tmp_path / "save.json"
     p.write_bytes(b"\x00 isto nao e json")
     assert write_save(new_game(c, Random(1)), p) is None
-    assert versao(p) == 2 and not (tmp_path / "save.v1.bak").exists()
+    assert versao(p) == 3 and not (tmp_path / "save.v1.bak").exists()
 
 
 def test_backup_nao_deixa_temporarios_na_pasta(c, tmp_path):
@@ -120,7 +120,7 @@ def test_falha_no_backup_nao_impede_o_save_e_devolve_aviso(c, tmp_path, monkeypa
     monkeypatch.setattr(core_save.shutil, "copyfile", quebra)
     aviso = write_save(s, p)
     assert isinstance(aviso, str) and "backup" in aviso.lower()
-    assert versao(p) == 2 and read_save(p, c).coins == s.coins       # o save novo foi gravado
+    assert versao(p) == 3 and read_save(p, c).coins == s.coins       # o save novo foi gravado
     assert not (tmp_path / "save.v1.bak").exists()
     assert not list(tmp_path.glob("*.tmp"))
     assert original != p.read_bytes()
@@ -190,4 +190,4 @@ def test_save_v1_migrado_comeca_no_prestigio_1(c, tmp_path):
     p = tmp_path / "save.json"
     grava_v1(p, c)
     s = read_save(p, c)
-    assert s.prestige == 1 and save_to_dict(s)["schema_version"] == 2
+    assert s.prestige == 1 and save_to_dict(s)["schema_version"] == 3

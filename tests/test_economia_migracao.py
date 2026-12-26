@@ -1,4 +1,5 @@
-"""Migracao do save v1 -> v2 (Fase 10a, T13.2). Fonte: especificacao 10a e T13.0b/T13.1.
+"""Migracao do save antigo (v1, Fase 10a) para o save atual (v3, E1.3).
+Fonte: especificacao 10a, T13.0b/T13.1 e reports/E1.3-core.md. v2 -> v3 em test_etapa1_manias_save.py.
 
 Nenhum teste altera `saves/save.json` real: ele so e COPIADO para pasta temporaria."""
 from __future__ import annotations
@@ -25,14 +26,14 @@ def c():
 
 
 def _v1_de(save: SaveData) -> dict:
-    """Converte um save atual no formato v1 antigo (remove tudo que a v2 acrescentou)."""
+    """Converte um save atual no formato v1 antigo (remove tudo que a v2 e a v3 acrescentaram)."""
     d = save_to_dict(save)
     d["schema_version"] = 1
     for k in ("prestige", "areas_unlocked", "rations", "decorations_owned",
               "first_league_win_claimed", "lifetime"):
         d.pop(k)
     for cat in d["cats"] + d.get("pending_adoption", {}).get("cats", []):
-        for k in ("generation", "parents", "history"):
+        for k in ("generation", "parents", "history", "mania"):
             cat.pop(k)
     for b in d["breeding"]:
         b.pop("ration")
@@ -61,17 +62,18 @@ def v1(c):
 
 
 # ------------------------------------------------------------ v1 sintetico
-def test_migrar_v1_sintetico_gera_save_v2_que_valida_no_schema(c, v1):
+def test_migrar_v1_sintetico_gera_save_v3_que_valida_no_schema(c, v1):
     save = save_from_dict(v1, c)
     assert save.migrated_from == 1
     assert list(VALIDATOR.iter_errors(save_to_dict(save))) == []
-    assert save_to_dict(save)["schema_version"] == 2
+    assert save_to_dict(save)["schema_version"] == 3
 
 
 def test_migrar_v1_preserva_todos_os_campos_antigos(c, v1):
     out = save_to_dict(save_from_dict(copy.deepcopy(v1), c))
-    for k in ("coins", "deck", "next_cat_id", "pity", "progress", "dex", "items", "settings"):
+    for k in ("coins", "next_cat_id", "pity", "progress", "dex", "items", "settings"):
         assert out[k] == v1[k], k
+    assert out["deck"] == v1["deck"][:8]  # deck passa a 8; a colecao nao muda (abaixo)
     assert len(out["cats"]) == len(v1["cats"])
     for novo, velho in zip(out["cats"], v1["cats"]):
         assert {k: novo[k] for k in velho} == velho
@@ -111,19 +113,19 @@ def test_migrate_save_dict_nao_altera_o_dicionario_de_entrada(c, v1):
     antes = copy.deepcopy(v1)
     out = migrate_save_dict(v1, c)
     assert v1 == antes
-    assert out["schema_version"] == 2 and out is not v1
+    assert out["schema_version"] == 3 and out is not v1
 
 
 def test_migrate_save_dict_sem_content_deixa_estoque_de_racao_vazio(v1):
     assert migrate_save_dict(v1)["rations"] == {}
 
 
-def test_save_v2_relido_nao_marca_migrated_from(c, v1, tmp_path):
+def test_save_v3_relido_nao_marca_migrated_from(c, v1, tmp_path):
     p = tmp_path / "save.json"
     write_save(save_from_dict(v1, c), p)
     lido = read_save(p, c)
     assert lido.migrated_from is None
-    assert json.loads(p.read_text("utf-8"))["schema_version"] == 2
+    assert json.loads(p.read_text("utf-8"))["schema_version"] == 3
 
 
 def test_migrar_ida_e_volta_e_idempotente(c, v1):
@@ -133,18 +135,18 @@ def test_migrar_ida_e_volta_e_idempotente(c, v1):
 
 
 # ------------------------------------------------------------ id de racao antigo
-@pytest.mark.parametrize("antigo, stat, parent", [
-    ("racao-escolha-hp-mae", "hp", "mother"),
-    ("racao-escolha-atk-pai", "atk", "father"),
-    ("racao-escolha-hp-pai", "hp", "father"),
-    ("racao-escolha-atk-mae", "atk", "mother"),
+@pytest.mark.parametrize("antigo, parent", [
+    ("racao-escolha-hp-mae", "mother"),
+    ("racao-escolha-atk-pai", "father"),
+    ("racao-escolha-hp-pai", "father"),
+    ("racao-escolha-atk-mae", "mother"),
 ])
-def test_racao_antiga_codificada_vira_racao_escolha_com_ration_choice(c, v1, antigo, stat, parent):
+def test_racao_antiga_codificada_vira_racao_escolha_so_com_o_pai(c, v1, antigo, parent):
     v1["breeding"][0]["ration"] = antigo
     save = save_from_dict(v1, c)
     b = save.breeding[0]
     assert b["ration"] == "racao-escolha"
-    assert b["ration_choice"] == {"stat": stat, "parent": parent}
+    assert b["ration_choice"] == {"parent": parent}
     assert list(VALIDATOR.iter_errors(save_to_dict(save))) == []
 
 
@@ -174,7 +176,7 @@ def test_v1_corrompido_continua_falhando(c, v1, mutar):
         save_from_dict(v1, c)
 
 
-@pytest.mark.parametrize("versao", [0, 3, 4, -1, None, "1", "2", True, 1.5])
+@pytest.mark.parametrize("versao", [0, 4, 5, -1, None, "1", "2", "3", True, 1.5])
 def test_versao_desconhecida_falha(c, v1, versao):
     v1["schema_version"] = versao
     with pytest.raises(ValueError):
@@ -236,7 +238,7 @@ def test_original_em_saves_nao_e_tocado_pelos_testes(c, tmp_path):
     assert REAL.read_bytes() == antes
 
 
-def test_protocolo_do_backup_bak_antes_de_regravar_v2(c, v1, tmp_path):
+def test_protocolo_do_backup_bak_antes_de_regravar_v3(c, v1, tmp_path):
     """O `.bak` e responsabilidade de quem chama (UI): usa `migrated_from` para copiar o v1
     antes de regravar. Aqui valida o protocolo que o core permite."""
     p = tmp_path / "save.json"
@@ -249,5 +251,5 @@ def test_protocolo_do_backup_bak_antes_de_regravar_v2(c, v1, tmp_path):
     write_save(save, p)
     assert bak.read_bytes() == bruto
     assert json.loads(bak.read_text("utf-8"))["schema_version"] == 1
-    assert json.loads(p.read_text("utf-8"))["schema_version"] == 2
+    assert json.loads(p.read_text("utf-8"))["schema_version"] == 3
     assert read_save(p, c).migrated_from is None

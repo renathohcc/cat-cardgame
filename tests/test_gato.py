@@ -46,8 +46,9 @@ def manual_cat(content, breed: str, nature: str, iv_atk: int, iv_hp: int):
 def expected(breed: str, nature: str, iv_atk: int, iv_hp: int):
     cost, atk_b, hp_b = BREEDS[breed]
     n_atk, n_hp = NATURES[nature]
-    atk = max(1, atk_b + (iv_atk - 1) // 2 + n_atk)
-    hp = max(1, hp_b + (iv_hp - 1) + n_hp)
+    # especificacao 2026-12-24, secao 4: IV vale 0 a +1 no ATK e 0 a +2 no HP
+    atk = max(1, atk_b + (iv_atk - 1) // 3 + n_atk)
+    hp = max(1, hp_b + (iv_hp - 1) // 2 + n_hp)
     return cost, atk, hp
 
 
@@ -120,6 +121,15 @@ def test_status_de_gatos_sorteados_seguem_a_formula(content):
         cat = roll(content, seed)
         st = core.cat_stats(content, cat)
         assert (st.cost, st.atk, st.hp) == expected(cat.breed, cat.nature, cat.iv_atk, cat.iv_hp)
+
+
+@pytest.mark.parametrize("breed", list(BREEDS))
+def test_iv_vale_no_maximo_1_de_atk_e_2_de_hp(content, breed):
+    ivs = range(1, 6)
+    atk = [core.cat_stats(content, manual_cat(content, breed, "bravo", i, 3)).atk for i in ivs]
+    hp = [core.cat_stats(content, manual_cat(content, breed, "calmo", 3, i)).hp for i in ivs]
+    assert [a - atk[0] for a in atk] == [0, 0, 0, 1, 1]
+    assert [h - hp[0] for h in hp] == [0, 0, 1, 1, 2]
 
 
 # --- custo ----------------------------------------------------------------

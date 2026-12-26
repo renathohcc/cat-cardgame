@@ -9,7 +9,7 @@ Uso:
 Nao escreve em `sim/ultimo_resultado.md` (que e a saida do `sim.run`).
 
 Jogador simulado (simples, de proposito):
-- Runs: deck dos 12 melhores (`sim.balanceamento.escolher_deck`), duelos pela IA, mapa e draft
+- Runs: deck dos melhores (rules.player_deck.cats) (`sim.balanceamento.escolher_deck`), duelos pela IA, mapa e draft
   aleatorios (ou `--mapa elite`: prefere elite). Fim de run: close_run -> advance_after_run ->
   create_adoption (um so fechamento, como a UI).
 - Adocao: adota tudo; com gatil cheio doa o mais fraco entre o novo e a colecao (nunca doa a unica
@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import (Cat, Content, IvChoice, adopt, advance_after_run, available_cats,  # noqa: E402
+from core import (Cat, Content, ParentChoice, adopt, advance_after_run, available_cats,  # noqa: E402
                   buy_decoration, buy_ration, can_adopt, can_start_breed, close_run,
                   couples_allowed, create_adoption, donate_cat, donate_offer,
                   kennel_over_limit, kennel_slots, load_content, new_game, new_run_from_save,
@@ -90,6 +90,10 @@ def jogar_run(run, rng: Random, mapa: str) -> None:
                 run.abandon()
             else:
                 run.finish_duel(duel)
+        elif run.status == "rest":
+            B.tratar_descanso(run)
+        elif run.status == "collar":
+            run.pick_collar(rng.randrange(len(run.collar_options)))
         else:
             run.pick_draft(rng.randrange(len(run.draft_options)))
 
@@ -164,10 +168,10 @@ def _melhor_racao(save) -> str | None:
     return None
 
 
-def _escolha(pai: Cat, mae: Cat) -> IvChoice:
-    opcoes = [(pai.iv_atk, IvChoice("atk", "father")), (pai.iv_hp, IvChoice("hp", "father")),
-              (mae.iv_atk, IvChoice("atk", "mother")), (mae.iv_hp, IvChoice("hp", "mother"))]
-    return max(opcoes, key=lambda o: o[0])[1]
+def _escolha(pai: Cat, mae: Cat) -> ParentChoice:
+    """Racao Escolha (fixa a mania de um pai): o simulador nao avalia manias, entao pega a do
+    pai de maior soma de IV (empate: pai)."""
+    return ParentChoice("father" if pai.iv_atk + pai.iv_hp >= mae.iv_atk + mae.iv_hp else "mother")
 
 
 def iniciar_casais(content: Content, save) -> None:

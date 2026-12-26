@@ -237,15 +237,11 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "type",
-                  "value"
+                  "type"
                 ],
                 "properties": {
                   "type": {
-                    "const": "fix_one_iv"
-                  },
-                  "value": {
-                    "const": true
+                    "const": "fix_parent_mania"
                   }
                 }
               }

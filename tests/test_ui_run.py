@@ -16,6 +16,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 from core.ai import choose_action
 from core.types import EndTurn
+from mapa_helpers import run_fixa
 from ui import layout as L
 from ui import layout_run as LR
 from ui import scenes_run
@@ -29,8 +30,12 @@ def content():
     return load_game_content()
 
 
+TRUQUES = ["arranhao-certeiro", "lambida-curativa", "rugido-de-guerra", "petisco-surpresa"]
+
+
 def novo(content, seed: int = 1) -> RunController:
-    return RunController(content, seed, ai_delay=0.0)
+    """Run sobre o mapa conhecido (ids c1-batalha...); o sorteado e coberto no fuzz abaixo."""
+    return RunController(content, seed, ai_delay=0.0, run=run_fixa(content, Random(seed)))
 
 
 def jogar_duelo(rc: RunController, rng: Random, vencer: bool = True) -> None:
@@ -181,7 +186,7 @@ def test_draft_segundo_clique_na_carta_confirma(content):
     escolhida = rc.run.draft_options[1]
     rc.click(("draft_card", 1))
     rc.click(("draft_card", 1))
-    assert rc.screen == "map" and rc.run.cards[-1] == escolhida
+    assert rc.screen == "map" and rc.run.cards == TRUQUES + [escolhida]
 
 
 def test_draft_botao_escolher_confirma(content):
@@ -190,17 +195,17 @@ def test_draft_botao_escolher_confirma(content):
     rc.click(("draft_card", 2))
     assert rc.hit(LR.draft_pick_rect(2, 3).center) == ("draft_pick", 2)
     rc.click(("draft_pick", 2))
-    assert rc.screen == "map" and rc.run.cards == [escolhida]
+    assert rc.screen == "map" and rc.run.cards == TRUQUES + [escolhida]
 
 
 def test_draft_enter_confirma_so_com_selecao(content):
     rc = rc_com_draft(content)
     rc.confirm_key()
-    assert rc.screen == "draft" and rc.run.cards == []
+    assert rc.screen == "draft" and rc.run.cards == TRUQUES
     rc.click(("draft_card", 0))
     esc = rc.run.draft_options[0]
     rc.confirm_key()
-    assert rc.screen == "map" and rc.run.cards == [esc]
+    assert rc.screen == "map" and rc.run.cards == TRUQUES + [esc]
 
 
 def test_draft_esc_desmarca_e_nao_sai_da_tela(content):
@@ -214,20 +219,21 @@ def test_draft_trocar_selecao_nao_confirma(content):
     rc = rc_com_draft(content)
     rc.click(("draft_card", 0))
     rc.click(("draft_card", 1))
-    assert rc.draft_sel == 1 and rc.screen == "draft" and rc.run.cards == []
+    assert rc.draft_sel == 1 and rc.screen == "draft" and rc.run.cards == TRUQUES
 
 
 def test_pick_adiciona_a_carta_ao_deck_summary(content):
     rc = rc_com_draft(content)
     antes = rc.deck_summary()
     cid = rc.run.draft_options[0]
+    tinha = rc.draft_owned(cid)
     rc.click(("draft_card", 0))
     rc.click(("draft_pick", 0))
     depois = rc.deck_summary()
     assert depois["cards"] == antes["cards"] + 1 and depois["cats"] == antes["cats"]
     chave = "spirits" if rc.is_spirit(cid) else "effects"
     assert depois[chave] == antes[chave] + 1
-    assert rc.draft_owned(cid) == 1
+    assert rc.draft_owned(cid) == tinha + 1
 
 
 def test_draft_com_indice_invalido_nao_levanta_nem_escolhe(content):
@@ -235,7 +241,7 @@ def test_draft_com_indice_invalido_nao_levanta_nem_escolhe(content):
     rc.click(("draft_pick", 9))
     rc.click(("draft_card", 9))
     rc.click(("draft_card", -1))
-    assert rc.screen == "draft" and rc.run.cards == []
+    assert rc.screen == "draft" and rc.run.cards == TRUQUES
 
 
 def test_draft_apos_vitoria_nao_tem_titulo_de_descanso(content):
@@ -248,6 +254,8 @@ def test_descanso_abre_draft_com_titulo_de_descanso(content):
     rc.click(("draft_pick", 0))
     assert "c2-descanso" in rc.available_ids()
     rc.click(("node", "c2-descanso"))
+    assert rc.screen == "rest" and rc.run.status == "rest"
+    rc.click(("rest_opt", "draft"))
     assert rc.screen == "draft" and rc.run.status == "draft"
     assert rc.draft_title() == "Descanso: escolha 1 de 2"
     assert rc.duel_ctrl is None and len(rc.run.draft_options) == 2
@@ -268,7 +276,7 @@ def _run_vitoriosa() -> RunController:
 def test_chefe_vencido_termina_em_vitoria(content):
     rc = _run_vitoriosa()
     assert rc.screen == "finished" and rc.run.result == "vitoria"
-    assert rc.visited[-1] == "c6-chefe" and rc.run.nodes_cleared >= 1
+    assert rc.node_by_id(rc.visited[-1])[1]["tipo"] == "chefe" and rc.run.nodes_cleared == 8
     assert not rc.abandoned
 
 
@@ -324,7 +332,7 @@ def test_com_confirmacao_aberta_so_os_botoes_da_confirmacao_respondem(content):
     rc.cancel()
     rc.click(("node", "c1-batalha"))
     assert rc.screen == "map" and rc.quit_confirm
-    assert rc.hit(LR.node_rect(0, 0, 1, 6).center) is None
+    assert rc.hit(LR.node_rect(0, 0, 1, 8).center) is None
     assert rc.hit(LR.quit_buttons()["quit_yes"].center) == ("quit_yes",)
 
 
@@ -398,6 +406,8 @@ def test_fuzz_cliques_aleatorios_sem_excecao_e_tela_bate_com_o_core(content, see
             elem = rng.choice([("node", rng.choice(["c1-batalha", "c6-chefe", "x"])),
                                ("draft_card", rng.randrange(-1, 5)),
                                ("draft_pick", rng.randrange(-1, 5)),
+                               ("collar_card", rng.randrange(-1, 4)),
+                               ("collar_pick", rng.randrange(-1, 4)),
                                ("quit_no",), None, ("abandon",)])
         rc.click(elem)
         if rng.random() < 0.1:
@@ -411,14 +421,14 @@ def test_fuzz_cliques_aleatorios_sem_excecao_e_tela_bate_com_o_core(content, see
 
 @pytest.mark.parametrize("seed", range(5))
 def test_fuzz_run_completa_com_ia_chega_ao_fim(content, seed):
-    rc = novo(content, seed + 100)
+    rc = RunController(content, seed + 100, ai_delay=0.0)     # mapa sorteado
     scenes_run.autoplay(rc, Random(seed))
     assert rc.screen == "finished" and rc.run.status == "finished"
 
 
 # ------------------------------------------------------------------ layout
 def _rects_mapa():
-    layers = [1, 2, 1, 2, 1, 1]
+    layers = [1, 2, 3, 3, 3, 3, 1, 1]     # 8 camadas, a mais larga possivel
     return {(li, ni): LR.node_rect(li, ni, n, len(layers))
             for li, n in enumerate(layers) for ni in range(n)}
 
@@ -517,7 +527,10 @@ def _escolher_primeira(rc: RunController) -> None:
 
 
 def _avancar_ate_elite(content, seed: int) -> RunController | None:
-    """Joga com a IA ate vencer o duelo da elite (c4-elite); None se perder pelo caminho."""
+    """Joga com a IA ate vencer o duelo da elite (c4-elite); None se perder pelo caminho.
+
+    Todo Lider inimigo fica com 1 de HP: com o HP persistente a IA no lugar do jogador quase
+    nunca chega a vencer a elite, e aqui so interessa o fluxo das recompensas."""
     rc = novo(content, seed)
     rng = Random(seed)
     while rc.screen != "finished":
@@ -527,16 +540,20 @@ def _avancar_ate_elite(content, seed: int) -> RunController | None:
                 (i for i in ids if "batalha" in i), ids[0])
             rc.click(("node", alvo))
         elif rc.screen == "duel":
+            rc.duel_ctrl.duel.sides["enemy"].leader_hp = 1
+            rc.duel_ctrl.refresh()
             jogar_duelo(rc, rng)
             rc.click(("continue",))
             if rc.screen == "draft" and rc.draft_from == "elite":
                 return rc
         elif rc.screen == "draft":
             _escolher_primeira(rc)
+        elif rc.screen == "rest":
+            scenes_run.rest_auto(rc, rng)
     return None
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def rc_elite(content):
     for s in range(1, 80):
         rc = _avancar_ate_elite(content, s)
@@ -545,26 +562,35 @@ def rc_elite(content):
     raise AssertionError("nenhuma seed venceu a elite")
 
 
-def test_titulo_do_draft_da_elite_mostra_1_de_2_e_depois_2_de_2(rc_elite):
+def test_elite_da_um_draft_e_depois_a_tela_de_coleira(rc_elite):
     rc = rc_elite
-    assert rc.draft_title() == "Vitória! Escolha 1 de 3 (1/2)"
-    _escolher_primeira(rc)
-    assert rc.draft_title() == "Vitória! Escolha 1 de 3 (2/2)"
-
-
-def test_elite_continua_em_draft_apos_o_primeiro_pick_e_volta_ao_mapa_no_segundo(rc_elite):
-    rc = rc_elite
-    # o fixture e compartilhado: se o teste anterior ja fez o 1o pick, seguimos do 2o
-    if rc.run.draft_step == 1:
-        n = len(rc.run.cards)
-        _escolher_primeira(rc)
-        assert rc.screen == "draft" and rc.run.status == "draft"
-        assert len(rc.run.cards) == n + 1
-    assert rc.run.draft_step == 2
+    assert rc.draft_title() == "Vitória! Escolha 1 de 3" and rc.draft_progress() == ""
     n = len(rc.run.cards)
     _escolher_primeira(rc)
-    assert rc.screen == "map" and rc.run.status == "map"
-    assert len(rc.run.cards) == n + 1
+    assert rc.screen == "collar" and rc.run.status == "collar" and len(rc.run.cards) == n + 1
+    assert len(rc.run.collar_options) == 3
+
+
+def test_tela_de_coleira_seleciona_no_primeiro_clique_e_escolhe_no_segundo(rc_elite):
+    rc = rc_elite
+    _escolher_primeira(rc)
+    escolhida = rc.run.collar_options[1]
+    rc.click(("collar_card", 1))
+    assert rc.screen == "collar" and rc.collar_sel == 1 and rc.run.collars == []
+    rc.click(("collar_card", 1))
+    assert rc.screen == "map" and rc.run.collars == [escolhida]
+
+
+def test_tela_de_coleira_ignora_indice_invalido_e_esc_desmarca(rc_elite):
+    rc = rc_elite
+    _escolher_primeira(rc)
+    rc.click(("collar_pick", 9))
+    rc.click(("collar_card", -1))
+    rc.confirm_key()
+    assert rc.screen == "collar" and rc.run.collars == []
+    rc.click(("collar_card", 0))
+    rc.cancel()
+    assert rc.collar_sel is None and rc.screen == "collar" and not rc.quit_confirm
 
 
 def test_batalha_comum_tem_titulo_sem_sufixo(content):
@@ -577,6 +603,8 @@ def test_descanso_tem_titulo_sem_sufixo_de_progresso(content):
     rc = rc_com_draft(content)
     _escolher_primeira(rc)
     rc.click(("node", "c2-descanso"))
+    rc.click(("rest_opt", "draft"))
+    assert rc.screen == "draft"
     assert rc.draft_progress() == "" and "(" not in rc.draft_title()
 
 
@@ -614,9 +642,9 @@ def _dica(content, tipo: str) -> list[str]:
     raise AssertionError(tipo)
 
 
-def test_dica_do_mapa_para_elite_diz_duas_escolhas(content):
+def test_dica_do_mapa_para_elite_diz_1_carta_e_1_coleira(content):
     txt = " ".join(_dica(content, "elite"))
-    assert "2 escolhas" in txt and "1 de 3" in txt
+    assert "1 carta (1 de 3)" in txt and "1 coleira entre 3" in txt and "2 escolhas" not in txt
 
 
 def test_dica_do_mapa_para_batalha_diz_1_de_3(content):
@@ -624,5 +652,50 @@ def test_dica_do_mapa_para_batalha_diz_1_de_3(content):
     assert "1 carta" in txt and "1 de 3" in txt and "2 escolhas" not in txt
 
 
-def test_dica_do_mapa_para_descanso_diz_1_carta_entre_2(content):
-    assert "Descanso: 1 carta entre 2." in _dica(content, "descanso")
+def test_dica_do_mapa_para_descanso_diz_as_tres_opcoes(content):
+    txt = " ".join(_dica(content, "descanso"))
+    assert f"curar {content.rules['run_hp']['rest_heal']} HP" in txt and "remover 1 carta" in txt and "1 de 2" in txt
+
+
+# ------------------------------------------------------------------ etapa 1: descanso, pular, HP
+def _rc_no_descanso(content) -> RunController:
+    rc = rc_com_draft(content)
+    _escolher_primeira(rc)
+    rc.click(("node", "c2-descanso"))
+    assert rc.screen == "rest"
+    return rc
+
+
+def test_curar_pela_tela_de_descanso_volta_ao_mapa_com_mais_hp(content):
+    rc = _rc_no_descanso(content)
+    rc.run.leader_hp = 5
+    botao = LR.rest_button_rect(rc.rest_choices.index("curar"), len(rc.rest_choices))
+    rc.click(rc.hit(botao.center))
+    assert rc.screen == "map" and rc.run.leader_hp == 5 + content.rules["run_hp"]["rest_heal"] and rc.run.layer == 2
+
+
+def test_remover_pela_tela_de_descanso_pede_marcar_a_carta_e_confirmar(content):
+    rc = _rc_no_descanso(content)
+    antes, alvo = rc.run.deck_size(), rc.run.removable_refs()[0]
+    rc.click(("rest_opt", "remover"))
+    rc.click(("rest_remove",))                      # sem carta marcada: nada acontece
+    assert rc.screen == "rest" and rc.run.deck_size() == antes
+    rc.click(("rest_ref", alvo))
+    rc.click(("rest_remove",))
+    assert rc.screen == "map" and rc.run.deck_size() == antes - 1
+
+
+def test_voltar_da_lista_de_remocao_nao_remove_nada(content):
+    rc = _rc_no_descanso(content)
+    antes = rc.run.deck_size()
+    rc.click(("rest_opt", "remover"))
+    rc.click(("rest_back",))
+    assert rc.screen == "rest" and not rc.removing and rc.run.deck_size() == antes
+
+
+def test_botao_pular_do_draft_volta_ao_mapa_sem_carta(content):
+    rc = rc_com_draft(content)
+    elem = rc.hit(LR.draft_skip_rect().center)
+    assert elem == ("draft_skip",)
+    rc.click(elem)
+    assert rc.screen == "map" and rc.run.cards == TRUQUES and rc.run.layer == 1

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from random import Random
 
-from core.duel import legal_actions
+from core.duel import card_cost, legal_actions
+from core.manias import attack_damage, will_revive
 from core.types import (
     Action, Attack, Card, Duel, EndTurn, FieldCat, PlayCat, PlayEffect, Side, other,
 )
@@ -15,21 +16,20 @@ __all__ = ["choose_action"]
 PATIENCE_TURNS = 10
 
 
-def _damage(fc: FieldCat) -> int:
-    return fc.atk * (2 if "primeira-patada" in fc.keywords and not fc.used_first_strike else 1)
+def _kills(duel: Duel, damage: int, fc: FieldCat) -> bool:
+    return damage >= fc.hp and not will_revive(duel.content, fc)
 
 
 def _score(duel: Duel, side: str, atk_slot: int, target: tuple, bonus: int = 0) -> int:
     me = duel.sides[side]
     foe = duel.sides[other(side)]
     att = me.field[atk_slot]
-    dmg = _damage(att) + bonus * (2 if "primeira-patada" in att.keywords
-                                  and not att.used_first_strike else 1)
+    dmg = attack_damage(duel, side, atk_slot, target, bonus)
     if target[0] == "leader":
         return 1000 if dmg >= foe.leader_hp else 30 + dmg
     d = foe.field[target[1]]
-    kills = dmg >= d.hp
-    dies = d.atk >= att.hp
+    kills = _kills(duel, dmg, d)
+    dies = _kills(duel, d.atk, att)
     if kills and not dies:
         return 100 + d.atk + d.card.cost
     if kills and dies:
@@ -71,14 +71,14 @@ def _effect_score(duel: Duel, side: str, card: Card, target: tuple, attacks: lis
                     offer(HEAL + fc.card.cost)
         elif tipo == "dano" and alvo == "inimigo_escolhido":
             d = foe.field[target[1]]
-            if d is not None and v >= d.hp:
+            if d is not None and _kills(duel, v, d):
                 offer(URGENT + d.card.cost + d.atk)
         elif tipo == "comprar":
             if me.deck and len(me.hand) - 1 < cfg["hand_max"]:
                 offer(UTILITY)
         elif tipo == "energia":
             gain_to = min(cfg["energy_cap"], energy_after + v)
-            if any(energy_after < c.cost <= gain_to for c in hand if c is not card):
+            if any(energy_after < card_cost(duel, side, c) <= gain_to for c in hand if c is not card):
                 offer(UTILITY)
         elif tipo == "buff_atk" and alvo == "aliado_escolhido":
             slot = target[1]
@@ -99,7 +99,8 @@ def _enter_target_score(duel: Duel, side: str, card: Card, target: tuple | None)
     for a in card.actions:
         if a["alvo"] == "inimigo_escolhido":
             d = foe.field[target[1]]
-            return (URGENT + d.card.cost + d.atk) if a["valor"] >= d.hp else d.atk
+            return ((URGENT + d.card.cost + d.atk) if _kills(duel, a["valor"], d)
+                    else d.atk)
         if a["alvo"] == "aliado_escolhido":
             fc = me.field[target[1]]
             return (fc.hp_max - fc.hp) if a["tipo"] == "cura" else fc.atk

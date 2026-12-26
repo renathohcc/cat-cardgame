@@ -73,7 +73,7 @@ def aplicar_inimigo(content: Content, v: VarInimigo) -> Content:
 _E = "berenice-da-matilha"
 VARIANTES: dict[str, VarInimigo] = {v.nome: v for v in [
     VarInimigo("base", "Dados atuais"),
-    VarInimigo("e-lider20", "Elite: Lider 22 -> 20 HP", lider_hp=20),
+    VarInimigo("e-lider20", "Elite: Lider com 20 HP", lider_hp=20),
     VarInimigo("e-iv-1", "Elite: todos os IVs dos gatos -1", iv_delta=-1),
     VarInimigo("e-sem-brasas", "Elite: Gata das Brasas (custo 5) -> Velha dos Novelos (custo 2)",
                trocas={"gata-das-brasas": "velha-dos-novelos"}),
@@ -92,22 +92,23 @@ VARIANTES: dict[str, VarInimigo] = {v.nome: v for v in [
     VarInimigo("e-sem-mestre-mc2", "Elite: remove Mestre das Garras + Maine Coon IV 2/2",
                remove=("mestre-das-garras",), ivs={"maine-coon": (2, 2)}),
     VarInimigo("e-lider20-iv-1", "Elite: Lider 20 + IVs -1", lider_hp=20, iv_delta=-1),
-    VarInimigo("c-lider22", "Chefe: Lider 25 -> 22 HP", inimigo="madame-fifi-pelucia", lider_hp=22),
-    VarInimigo("c-iv4", "Chefe: Siames e Sphynx de volta a IV 4/4",
+    VarInimigo("c-lider22", "Chefe: Lider com 22 HP", inimigo="madame-fifi-pelucia", lider_hp=22),
+    VarInimigo("c-iv4", "Chefe: Siames e Sphynx com IV 4/4",
                inimigo="madame-fifi-pelucia", ivs={"siames": (4, 4), "sphynx": (4, 4)}),
 ]}
 
 
 # ------------------------------------------------------------ decks do jogador
 def player_deck(content: Content, rng: Random, tipo: str) -> DeckSpec:
+    hp = content.rules["run_hp"]["leader_hp"]       # o inimigo so e enfrentado dentro da run
     if tipo == "gatos":
         cats = [replace(roll_cat(content, rng), id=f"p-{i}") for i in range(12)]
-        return DeckSpec(cats=cats)
+        return DeckSpec(cats=cats, leader_hp=hp)
     if tipo == "medio":
         cats = [replace(roll_cat(content, rng), id=f"p-{i}") for i in range(6)]
         sp = [card_from_special(content, rng.choice(sorted(content.specials))) for _ in range(3)]
         ef = [card_from_effect(content, rng.choice(sorted(content.effects))) for _ in range(3)]
-        return DeckSpec(cats=cats, cards=sp + ef)
+        return DeckSpec(cats=cats, cards=sp + ef, leader_hp=hp)
     raise ValueError(f"tipo de deck desconhecido: {tipo}")
 
 

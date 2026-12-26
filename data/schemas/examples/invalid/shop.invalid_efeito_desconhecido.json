@@ -122,12 +122,11 @@
     {
       "id": "racao-escolha",
       "name": "Ração Escolha",
-      "description": "Você fixa 1 IV de um dos pais e a ninhada inteira herda.",
+      "description": "Escolha o pai ou a mãe: a ninhada inteira herda a mania.",
       "price": 30,
       "prestige_required": 3,
       "effect": {
-        "type": "fix_one_iv",
-        "value": true
+        "type": "fix_parent_mania"
       }
     }
   ],

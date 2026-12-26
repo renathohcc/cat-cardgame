@@ -7,6 +7,8 @@ from typing import Any
 
 import jsonschema
 
+from core.collars import KNOWN_COLLARS
+from core.manias import KNOWN_MANIAS
 from core.types import Content
 
 _REQUIRED = {
@@ -51,6 +53,18 @@ def _cross_check(content: Content) -> None:
         for kw in b.get("keywords", []):
             if kw not in content.keywords:
                 raise ValueError(f"raca '{b['id']}' usa keyword inexistente '{kw}'")
+
+
+def player_deck_size(content: Content) -> int:
+    """Gatos do deck do jogador: rules.player_deck.cats (ausente = duel.deck_size,
+    que continua valendo para os inimigos)."""
+    cfg = content.rules.get("player_deck")
+    return int(cfg["cats"] if cfg else content.rules["duel"]["deck_size"])
+
+
+def player_tricks(content: Content) -> list[str]:
+    """Cartas fixas que entram no deck da run (rules.player_deck.tricks)."""
+    return list((content.rules.get("player_deck") or {}).get("tricks", []))
 
 
 def actions_of(raw: Any) -> list[dict[str, Any]]:
@@ -117,6 +131,10 @@ def _cross_check_phase3(content: Content) -> None:
 def _cross_check_run(content: Content) -> None:
     if content.run is None:
         return
+    for tipo, ids in (content.run.get("mapgen") or {}).get("enemies", {}).items():
+        for en in ids:
+            if en not in content.enemies:
+                raise ValueError(f"run.json: mapgen.{tipo} usa inimigo inexistente '{en}'")
     for layer in content.run["map"]["layers"]:
         for node in layer["nodes"]:
             en = node.get("inimigo")
@@ -136,10 +154,35 @@ def _cross_check_shop(content: Content) -> None:
             raise ValueError(f"shop.json: decoracao '{d['id']}' usa area inexistente "
                              f"'{d['area_required']}'")
     breed = content.rules.get("breed", {}) or {}
-    need = (content.rules["duel"]["deck_size"] + 2 + int(breed.get("litter_max", 3)))
+    need = (player_deck_size(content) + 2 + int(breed.get("litter_max", 3)))
     if shop["start"]["slots"] < need:
         raise ValueError(f"shop.json: start.slots ({shop['start']['slots']}) < deck + 2 + "
                          f"ninhada maxima ({need}); o breed ficaria sem espaco")
+
+
+def _cross_check_manias(content: Content) -> None:
+    unknown = sorted(set(content.manias) - KNOWN_MANIAS)
+    if unknown:
+        raise ValueError(f"manias.json: manias sem regra no core: {unknown}")
+    for en in content.enemies.values():
+        for entry in en["deck"]:
+            mania = entry.get("mania")
+            if mania is None:
+                continue
+            if mania not in content.manias:
+                raise ValueError(f"inimigo '{en['id']}': mania '{mania}' inexistente")
+            if entry["carta"] not in content.breeds:
+                raise ValueError(f"inimigo '{en['id']}': mania so vale para raca "
+                                 f"('{entry['carta']}')")
+
+
+def _cross_check_etapa1(content: Content) -> None:
+    unknown = sorted(set(content.collars) - KNOWN_COLLARS)
+    if unknown:
+        raise ValueError(f"collars.json: coleiras sem regra no core: {unknown}")
+    for cid in player_tricks(content):
+        if cid not in content.effects and cid not in content.specials:
+            raise ValueError(f"rules.json: player_deck usa carta inexistente '{cid}'")
 
 
 def load_content(data_dir: Path) -> Content:
@@ -149,7 +192,7 @@ def load_content(data_dir: Path) -> Content:
         docs[name] = _read(data_dir, name)
         _validate(data_dir, name, docs[name])
     extras: dict[str, Any] = {}
-    for name in ("specials", "effects", "enemies", "run", "shop"):
+    for name in ("specials", "effects", "enemies", "run", "shop", "manias", "collars"):
         if (data_dir / f"{name}.json").exists():
             doc = _read(data_dir, name)
             _validate(data_dir, name, doc)
@@ -165,9 +208,13 @@ def load_content(data_dir: Path) -> Content:
         enemies=_index(extras.get("enemies", {}).get("enemies", []), "enemies"),
         run=extras.get("run"),
         shop=extras.get("shop", {}),
+        manias=_index(extras.get("manias", {}).get("manias", []), "manias"),
+        collars=_index(extras.get("collars", {}).get("collars", []), "collars"),
     )
     _cross_check(content)
     _cross_check_phase3(content)
     _cross_check_run(content)
     _cross_check_shop(content)
+    _cross_check_manias(content)
+    _cross_check_etapa1(content)
     return content

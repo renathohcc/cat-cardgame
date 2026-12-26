@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "collars": [
+    {"id": "guizo", "nome": "Guizo", "texto": "O primeiro gato de cada turno custa 1 a menos (mínimo 1).", "params": {"desconto": 1, "custo_min": 1}},
+    {"id": "tachinhas", "nome": "Tachinhas", "texto": "Seus gatos têm +1 ATK no turno em que entram.", "params": {"atk": 1}},
+    {"id": "plaquinha-de-prata", "nome": "Plaquinha de prata", "texto": "O Líder ganha +5 de HP máximo e cura 5 na hora.", "params": {"hp_max": 5, "cura": 5}},
+    {"id": "lacinho", "nome": "Lacinho", "texto": "Seus gatos com dois vizinhos têm +1 de HP máximo.", "params": {"hp": 1}},
+    {"id": "cone-da-vergonha", "nome": "Cone da vergonha", "texto": "Seus gatos com Provocar têm +2 HP.", "params": {"hp": 2}},
+    {"id": "antipulgas", "nome": "Antipulgas", "texto": "Ao vencer um duelo, o Líder cura 3 HP.", "params": {"cura": 3}},
+    {"id": "peitoral", "nome": "Peitoral", "texto": "Sua mão inicial tem +1 carta.", "params": {"cartas": 1}},
+    {"id": "coleira-neon", "nome": "Coleira neon", "texto": "O primeiro gato que você joga em cada duelo ganha Investida.", "params": {}}
+  ]
+}

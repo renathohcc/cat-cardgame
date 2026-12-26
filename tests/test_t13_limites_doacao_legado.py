@@ -31,7 +31,8 @@ def mult(c) -> float:
 
 
 def bred(save: SaveData, **kw) -> Cat:
-    base = dict(sex="F", iv_atk=5, iv_hp=5, generation=2, parents=[cid(1), cid(2)])
+    base = dict(sex="F", iv_atk=5, iv_hp=5, generation=2, parents=[cid(1), cid(2)],
+                mania=save.cats[0].mania)
     return Cat(id=cid(save.next_cat_id), **{"breed": save.cats[0].breed, "nature": save.cats[0].nature,
                                              **base, **kw})
 
@@ -99,21 +100,21 @@ def test_filhote_de_breed_real_nasce_e_doa_zero(c):
         assert donation_value(c, k) == 0
 
 
-# ------------------------------------------------------------ minimo de 12 adultos
-def test_doar_com_12_adultos_disponiveis_e_recusado(c):
-    s = build(c, 12)
+# ------------------------------------------------------------ minimo de 8 adultos
+def test_doar_com_8_adultos_disponiveis_e_recusado(c):
+    s = build(c, 8)
     ok, motivo = can_donate(c, s, cid(1))
-    assert not ok and "12" in motivo
+    assert not ok and "8" in motivo
     antes = save_to_dict(s)
     with pytest.raises(IllegalAction):
         donate_cat(c, s, cid(1))
     assert save_to_dict(s) == antes
 
 
-def test_doar_com_13_adultos_e_permitido_e_filhote_nao_conta_como_adulto(c):
-    assert can_donate(c, build(c, 13), cid(1))[0]
-    s = build(c, 12)
-    fill_to(s, 14)                      # 2 filhotes nao contam como adultos
+def test_doar_com_9_adultos_e_permitido_e_filhote_nao_conta_como_adulto(c):
+    assert can_donate(c, build(c, 9), cid(1))[0]
+    s = build(c, 8)
+    fill_to(s, 10)                      # 2 filhotes nao contam como adultos
     assert not can_donate(c, s, cid(1))[0]
     assert can_donate(c, s, s.cats[-1].id)[0]
 
@@ -277,7 +278,7 @@ def test_migrar_save_v2_nao_inventa_legado(c):
 
 # ------------------------------------------------------------ liga da run
 def uma_run(c):
-    return new_run(c, Random(0), available_cats(build(c, 14))[:12])
+    return new_run(c, Random(0), available_cats(build(c, 14))[:8])
 
 
 def test_run_json_tem_league_1():

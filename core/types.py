@@ -24,6 +24,7 @@ class Cat:
     parents: list[str] = field(default_factory=list)   # [pai, mae] ou []
     history: dict[str, int] = field(default_factory=lambda: {
         "runs": 0, "duels_won": 0, "bosses_defeated": 0})
+    mania: str | None = None            # id de data/manias.json (None = sem manias)
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,8 @@ class Content:
     enemies: dict[str, dict[str, Any]] = field(default_factory=dict)
     run: dict[str, Any] | None = None   # data/run.json (None = sem run)
     shop: dict[str, Any] = field(default_factory=dict)   # data/shop.json ({} = sem loja)
+    manias: dict[str, dict[str, Any]] = field(default_factory=dict)   # data/manias.json
+    collars: dict[str, dict[str, Any]] = field(default_factory=dict)  # data/collars.json
 
 
 # ---------------------------------------------------------------- duelo
@@ -81,6 +84,7 @@ class Card:
     text: str | None = None        # texto de jogo (efeito/Espirito)
     # acoes: do efeito (kind "effect") ou "ao entrar" (kind "special"); dicts de data/
     actions: tuple[dict[str, Any], ...] = ()
+    mania: str | None = None       # so gatos de raca
 
 
 @dataclass
@@ -91,6 +95,8 @@ class DeckSpec:
     cards: list[Card] = field(default_factory=list)
     leader_hp: int | None = None        # None = rules.duel.leader_hp
     rule: dict[str, Any] | None = None  # regra_propria do chefe
+    leader_hp_max: int | None = None    # None = igual ao HP inicial do Lider
+    collars: tuple[str, ...] = ()       # coleiras da run (data/collars.json)
 
 
 @dataclass
@@ -104,6 +110,20 @@ class FieldCat:
     used_first_strike: bool = False
     attacked: bool = False         # ja atacou neste turno
     atk_bonus_turn: int = 0        # parte de `atk` que expira no fim do turno do dono
+    pos_atk: int = 0               # parte de `atk` vinda da posicao (core/board.py)
+    pos_hp: int = 0                # parte de `hp_max` vinda da posicao
+    hp_deficit: int = 0            # dano escondido pelo piso de 1 HP ao perder HP maximo
+    boxed: bool = False            # Fa de caixa: nao pode ser alvo
+    napped: bool = False           # Dorminhoco: ja tirou o cochilo
+    asleep: bool = False           # Dorminhoco: dormindo neste turno
+    nap_bonus_used: bool = False   # Dorminhoco: ja atacou depois de acordar
+    revives_used: int = 0          # Sete vidas: quantas vezes ja se salvou
+    zoom_atk: int = 0              # parte de `atk` dada por Zoomies
+    collar_bonus: tuple[str, ...] = ()   # coleiras que dao HP maximo a este gato agora
+
+    @property
+    def nap_bonus_ready(self) -> bool:
+        return self.napped and not self.asleep and not self.nap_bonus_used
 
     @property
     def first_strike_available(self) -> bool:
@@ -125,6 +145,9 @@ class SideState:
     turns_taken: int = 0
     initial_deck: list[Card] = field(default_factory=list)
     rule: dict[str, Any] | None = None
+    collars: tuple[str, ...] = ()
+    cats_played_turn: int = 0      # gatos jogados no turno corrente (Guizo)
+    cats_played_duel: int = 0      # gatos jogados no duelo (Coleira neon)
 
 
 # Acoes
@@ -251,6 +274,79 @@ class AtkBuffExpired:
 
 
 @dataclass(frozen=True)
+class AtkReduced:
+    """Perda de ATK ate o fim do duelo (Sete vidas); vem depois do CatSurvived."""
+    side: str
+    slot: int
+    amount: int
+    atk: int           # ATK depois da perda
+
+
+@dataclass(frozen=True)
+class PositionChanged:
+    """Bonus posicional mudou; os campos sao os valores atuais do gato."""
+    side: str
+    slot: int
+    atk: int
+    hp_left: int
+    hp_max: int
+
+
+@dataclass(frozen=True)
+class ManiaTriggered:
+    """Uma mania agiu (vem antes dos eventos do efeito)."""
+    side: str
+    slot: int
+    mania: str
+
+
+@dataclass(frozen=True)
+class ManiaExpired:
+    """Fim de um estado de mania: saiu da caixa (Fa de caixa) ou acordou (Dorminhoco)."""
+    side: str
+    slot: int
+    mania: str
+
+
+@dataclass(frozen=True)
+class CatMoved:
+    side: str
+    from_slot: int
+    to_slot: int
+
+
+@dataclass(frozen=True)
+class CatSurvived:
+    """Ia sair e ficou (Sete vidas); vem depois do DamageDealt com hp_left 0."""
+    side: str
+    slot: int
+    hp_left: int
+
+
+@dataclass(frozen=True)
+class CollarTriggered:
+    """Uma coleira agiu (vem antes dos eventos do efeito). `slot` None = Lider/mao."""
+    side: str
+    collar: str
+    slot: int | None = None
+
+
+@dataclass(frozen=True)
+class KeywordGained:
+    side: str
+    slot: int
+    keyword: str
+
+
+@dataclass(frozen=True)
+class LeaderMaxChanged:
+    side: str
+    amount: int
+    hp_left: int
+    hp_max: int
+
+
+@dataclass(frozen=True)
 class CatDied:
     side: str
     slot: int
@@ -277,8 +373,10 @@ class DuelEnded:
 
 Event = (DiceRolled | DrawSkipped | Deadlock | TurnStarted | Drew | CatPlayed
          | EffectPlayed | Attacked | DamageDealt | Healed | LeaderHealed | AtkBuffed
-         | AtkBuffExpired | CatDied
-         | LeaderDamaged | EnergyChanged | DuelEnded)
+         | AtkBuffExpired | AtkReduced | CatDied | PositionChanged
+         | ManiaTriggered | ManiaExpired | CatMoved | CatSurvived
+         | LeaderDamaged | EnergyChanged | DuelEnded
+         | CollarTriggered | KeywordGained | LeaderMaxChanged)
 
 
 @dataclass
@@ -295,6 +393,7 @@ class Duel:
     stall_half: int = 0                        # fins de turno desde o inicio da janela
     stall_rounds: int = 0                      # rodadas completas sem violacao
     stall_triggered: bool = False
+    position_rules: tuple = ()                 # ver core/board.py
 
 
 # Previa (T12.1): resultado de uma acao antes de aplica-la, para a UI desenhar.
@@ -352,6 +451,8 @@ class SideView:
     turns_taken: int
     leader_hp_max: int = 0
     rule: dict[str, Any] | None = None   # regra propria do chefe (exibicao)
+    collars: tuple[str, ...] = ()
+    hand_costs: list[int] | None = None  # custo efetivo de cada carta de `hand`
 
 
 @dataclass

@@ -33,12 +33,21 @@ def test_deck_medio_tem_6_gatos_3_espiritos_3_efeitos():
     assert len(I.player_deck(c, Random(3), "gatos").cats) == 12
 
 
+def test_deck_do_jogador_usa_o_hp_do_lider_da_run():
+    from random import Random
+    c = load()
+    for tipo in I.DECKS:
+        assert I.player_deck(c, Random(1), tipo).leader_hp == c.rules["run_hp"]["leader_hp"]
+
+
 def test_variante_altera_so_a_copia_do_inimigo():
     c = load()
     v = I.VARIANTES["e-lider20-brasas"]
+    antes = c.enemies["berenice-da-matilha"]["lider_hp"]
+    assert v.lider_hp != antes  # a variante precisa mudar alguma coisa
     novo = I.aplicar_inimigo(c, v)
-    assert novo.enemies["berenice-da-matilha"]["lider_hp"] == 20
-    assert c.enemies["berenice-da-matilha"]["lider_hp"] == 22
+    assert novo.enemies["berenice-da-matilha"]["lider_hp"] == v.lider_hp
+    assert c.enemies["berenice-da-matilha"]["lider_hp"] == antes
     cartas = {e["carta"] for e in novo.enemies["berenice-da-matilha"]["deck"]}
     assert "gata-das-brasas" not in cartas and "velha-dos-novelos" in cartas
     assert any(e["carta"] == "gata-das-brasas" for e in c.enemies["berenice-da-matilha"]["deck"])

@@ -25,8 +25,10 @@ DATA = ROOT / "data"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from data import validate_data as vd  # noqa: E402
+from mapa_helpers import run_fixa  # noqa: E402
 
-DECK = 12
+DECK = 8          # gatos do deck do jogador (especificacao 2026-12-24, secao 5)
+TRUQUES = ["arranhao-certeiro", "lambida-curativa", "rugido-de-guerra", "petisco-surpresa"]
 MAX_ACOES = 4000
 
 
@@ -62,7 +64,7 @@ def forced(run, winner, seed=1):
 
 
 def fresh(content, seed=1):
-    return new_run(content, Random(seed))
+    return run_fixa(content, Random(seed))
 
 
 def _ate_camada(r, nodes):
@@ -74,8 +76,19 @@ def _ate_camada(r, nodes):
 
 
 def _pick_todos(r):
+    if r.status == "rest":
+        r.rest_draft()
     while r.status == "draft":
         r.pick_draft(0)
+    if r.status == "collar":
+        r.pick_collar(0)
+
+
+def dois_drafts(content, n: int = 2):
+    """A elite atual da 1 draft; a sequencia de drafts e exercitada configurando mais de um."""
+    c = copy.deepcopy(content)
+    c.run["mapgen"]["elite_drafts"] = n
+    return c
 
 
 def _ate_chefe(r):
@@ -154,13 +167,13 @@ def test_validate_data_rejeita_id_de_no_repetido(capsys):
 
 
 # ---------------------------------------------------------------- 2. new_run
-def test_new_run_sorteia_12_gatos_adultos(content):
-    r = fresh(content)
+def test_new_run_sorteia_8_gatos_adultos_e_leva_os_4_truques(content):
+    r = new_run(content, Random(1))
     assert len(r.cats) == DECK
     assert all(c.stage == "adult" for c in r.cats)
     assert len({c.id for c in r.cats}) == DECK
-    assert r.cards == [] and r.status == "map" and r.result is None
-    assert r.nodes_cleared == 0 and r.deck_size() == DECK
+    assert r.cards == TRUQUES and r.status == "map" and r.result is None
+    assert r.nodes_cleared == 0 and r.deck_size() == 12
 
 
 def test_new_run_e_deterministico_pela_seed(content):
@@ -171,10 +184,11 @@ def test_new_run_seeds_diferentes_dao_decks_diferentes(content):
     assert fresh(content, 1).cats != fresh(content, 2).cats
 
 
-def test_new_run_falha_se_deck_size_diferente_do_start_deck(tmp_path):
+def test_sem_player_deck_falha_se_deck_size_diferente_do_start_deck(tmp_path):
     d = tmp_path / "data"
     shutil.copytree(DATA, d)
     rules = json.loads((d / "rules.json").read_text("utf-8"))
+    rules.pop("player_deck")
     rules["duel"]["deck_size"] = 10
     (d / "rules.json").write_text(json.dumps(rules), "utf-8")
     with pytest.raises(ValueError):
@@ -233,8 +247,8 @@ def test_start_duel_usa_o_deck_da_run_com_cartas_escolhidas(content):
     r.pick_draft(0)
     r.choose_node("c2-batalha")
     d = r.start_duel(Random(3))
-    assert len(d.sides["player"].initial_deck) == DECK + 1
-    assert r.cards == [escolhida]
+    assert len(d.sides["player"].initial_deck) == 12 + 1
+    assert r.cards == TRUQUES + [escolhida]
 
 
 def test_vitoria_abre_draft_com_3_opcoes_distintas_do_pool(content):
@@ -265,24 +279,24 @@ def test_derrota_encerra_a_run(content):
     assert r.nodes_cleared == 0
 
 
-def test_pick_draft_adiciona_carta_e_deck_cresce_alem_de_12(content):
+def test_pick_draft_adiciona_carta_e_deck_cresce(content):
     r = fresh(content)
     gatos = [c.id for c in r.cats]
     r.choose_node("c1-batalha")
     forced(r, "player")
     op = r.draft_options[1]
     assert r.pick_draft(1) == op
-    assert r.cards == [op] and r.deck_size() == DECK + 1
+    assert r.cards == TRUQUES + [op] and r.deck_size() == 12 + 1
     assert [c.id for c in r.cats] == gatos
     assert r.status == "map" and r.layer == 1
 
 
-def test_os_12_gatos_nunca_saem_do_deck_ao_longo_da_run(content):
+def test_os_8_gatos_nunca_saem_do_deck_sem_remocao(content):
     r = fresh(content)
     gatos = [c.id for c in r.cats]
     _ate_chefe(r)
     assert [c.id for c in r.cats] == gatos
-    assert len(r.cards) == 5 and r.deck_size() == DECK + 5
+    assert len(r.cards) == 4 + 5 and r.deck_size() == 12 + 5
 
 
 def test_pick_draft_indice_invalido_levanta_illegal(content):
@@ -292,17 +306,19 @@ def test_pick_draft_indice_invalido_levanta_illegal(content):
     for i in (3, -1, 99):
         with pytest.raises(IllegalAction):
             r.pick_draft(i)
-    assert r.status == "draft" and r.cards == []
+    assert r.status == "draft" and r.cards == TRUQUES
 
 
 def test_descanso_abre_draft_extra_sem_batalha(content):
     r = fresh(content)
     _ate_camada(r, ["c1-batalha"])
     r.choose_node("c2-descanso")
+    assert r.status == "rest" and r.duel is None
+    r.rest_draft()
     assert r.status == "draft" and r.duel is None
     assert len(r.draft_options) == 2 and len(set(r.draft_options)) == 2
     r.pick_draft(0)
-    assert len(r.cards) == 2 and r.layer == 2 and r.nodes_cleared == 2
+    assert len(r.cards) == 4 + 2 and r.layer == 2 and r.nodes_cleared == 2
 
 
 def test_nodes_cleared_conta_a_distancia(content):
@@ -325,7 +341,7 @@ def test_derrota_mantem_nodes_cleared_ja_conquistado(content):
 def test_elite_usa_draft_options_elite(content):
     c2 = copy.deepcopy(content)
     c2.run["draft_options_elite"] = 5
-    r = new_run(c2, Random(1))
+    r = run_fixa(c2, Random(1))
     _ate_camada(r, CAMINHO_ELITE)
     r.choose_node("c4-elite")
     forced(r, "player")
@@ -335,7 +351,7 @@ def test_elite_usa_draft_options_elite(content):
 def test_batalha_comum_nao_usa_draft_options_elite(content):
     c2 = copy.deepcopy(content)
     c2.run["draft_options_elite"] = 5
-    r = new_run(c2, Random(1))
+    r = run_fixa(c2, Random(1))
     _ate_camada(r, CAMINHO_ELITE)
     r.choose_node("c4-batalha")
     forced(r, "player")
@@ -376,7 +392,7 @@ def test_start_duel_duas_vezes_levanta_illegal(content):
         r.start_duel(Random(2))
 
 
-def test_duelo_seguinte_recomeca_do_zero_apos_duelo_jogado_pela_ia(content):
+def test_duelo_seguinte_recomeca_do_zero_menos_o_hp_do_lider(content):
     r = fresh(content, 2)
     r.choose_node("c1-batalha")
     d1 = r.start_duel(Random(5))
@@ -387,11 +403,12 @@ def test_duelo_seguinte_recomeca_do_zero_apos_duelo_jogado_pela_ia(content):
     r.choose_node("c2-batalha")
     d2 = r.start_duel(Random(9))
     p, e = d2.sides["player"], d2.sides["enemy"]
-    assert p.leader_hp == p.leader_hp_max == _json("rules.json")["duel"]["leader_hp"]
+    assert p.leader_hp == d1.sides["player"].leader_hp  # HP do Lider persiste na run
+    assert p.leader_hp_max == _json("rules.json")["run_hp"]["leader_hp"]
     assert e.leader_hp == e.leader_hp_max
     assert d2.winner is None
-    assert len(p.initial_deck) == DECK + 1
-    assert len(p.deck) + len(p.hand) + sum(1 for s in p.field if s) == DECK + 1
+    assert len(p.initial_deck) == 12 + 1
+    assert len(p.deck) + len(p.hand) + sum(1 for s in p.field if s) == 12 + 1
 
 
 def test_lider_do_chefe_tem_25_de_hp(content):
@@ -504,6 +521,16 @@ def _run_completa(content, seed):
             d = r.start_duel(Random(rng.randrange(2**31)))
             play_ai(d, Random(rng.randrange(2**31)))
             r.finish_duel(d)
+        elif r.status == "rest":
+            opcao = rng.choice(r.rest_options)
+            if opcao == "curar":
+                r.rest_heal()
+            elif opcao == "remover":
+                r.rest_remove(rng.choice(r.removable_refs()))
+            else:
+                r.rest_draft()
+        elif r.status == "collar":
+            r.pick_collar(rng.randrange(len(r.collar_options)))
         else:
             r.pick_draft(rng.randrange(len(r.draft_options)))
     raise AssertionError("run nao terminou")
@@ -515,7 +542,8 @@ def test_cem_runs_com_ia_terminam_sem_excecao(content):
     for seed in range(100):
         r = _run_completa(content, seed)
         assert r.status == "finished" and r.result in ("vitoria", "derrota")
-        assert r.deck_size() >= DECK
+        assert len(r.cats) + len(r.removed_cats) == DECK
+        assert r.deck_size() >= content.rules["duel"]["initial_hand"]
         resultados.append(r.result)
     print(f"100 runs em {time.time() - t0:.1f}s; vitorias={resultados.count('vitoria')}")
 
@@ -525,8 +553,8 @@ def test_run_completa_e_deterministica_pela_seed(content):
 
 
 # ---------------------------------------------------------------- 6. recompensas (T4.7)
-def _ate_elite(content, seed=1):
-    r = fresh(content, seed)
+def _ate_elite(content, seed=1, drafts=2):
+    r = fresh(dois_drafts(content, drafts), seed)
     _ate_camada(r, CAMINHO_ELITE)
     r.choose_node("c4-elite")
     forced(r, "player")
@@ -546,7 +574,9 @@ def test_elite_abre_dois_drafts_em_sequencia(content):
     assert primeira not in r.draft_options
     assert r.layer == 3  # ainda nao voltou ao mapa
     r.pick_draft(1)
-    assert r.status == "map" and r.draft_step == 0
+    assert r.status == "collar" and r.draft_step == 0
+    r.pick_collar(0)
+    assert r.status == "map"
     assert r.deck_size() == antes + 2
 
 
@@ -564,37 +594,33 @@ def test_batalha_comum_abre_um_draft_de_3(content):
     forced(r, "player")
     assert r.draft_step == 1 and r.draft_total == 1 and len(r.draft_options) == 3
     r.pick_draft(0)
-    assert r.status == "map" and r.draft_step == 0 and len(r.cards) == 1
+    assert r.status == "map" and r.draft_step == 0 and len(r.cards) == 4 + 1
 
 
 def test_descanso_abre_um_draft_de_2(content):
     r = fresh(content)
     _ate_camada(r, ["c1-batalha"])
     r.choose_node("c2-descanso")
+    r.rest_draft()
     assert r.draft_step == 1 and r.draft_total == 1 and len(r.draft_options) == 2
     r.pick_draft(1)
-    assert r.status == "map" and len(r.cards) == 2
+    assert r.status == "map" and len(r.cards) == 4 + 2
 
 
-def test_elite_respeita_drafts_elite_configurado(content):
-    c2 = copy.deepcopy(content)
-    c2.run["drafts_elite"] = 3
-    r = new_run(c2, Random(1))
-    _ate_camada(r, CAMINHO_ELITE)
-    r.choose_node("c4-elite")
-    forced(r, "player")
+def test_elite_respeita_elite_drafts_configurado(content):
+    r = _ate_elite(content, drafts=3)
     assert r.draft_total == 3
     _pick_todos(r)
-    assert len(r.cards) == 3 + 3
+    assert len(r.cards) == 4 + 3 + 3
 
 
 def test_elite_como_ultimo_no_antes_do_chefe(content):
-    c2 = copy.deepcopy(content)
+    c2 = dois_drafts(content)
     inimigo = next(n["inimigo"] for l in c2.run["map"]["layers"] for n in l["nodes"]
                    if n["id"] == "c4-elite")
     no = c2.run["map"]["layers"][4]["nodes"][0]
     no["tipo"], no["inimigo"] = "elite", inimigo
-    r = new_run(c2, Random(1))
+    r = run_fixa(c2, Random(1))
     _ate_camada(r, CAMINHO_ELITE + ["c4-batalha"])
     r.choose_node(no["id"])
     forced(r, "player")
@@ -602,6 +628,7 @@ def test_elite_como_ultimo_no_antes_do_chefe(content):
     r.pick_draft(0)
     assert r.status == "draft" and r.draft_step == 2
     r.pick_draft(0)
+    r.pick_collar(0)
     assert r.status == "map" and r.layer == 5
     assert [n["id"] for n in r.available_nodes()] == ["c6-chefe"]
 
@@ -613,7 +640,7 @@ def test_roundtrip_no_meio_da_sequencia_de_drafts_mantem_o_passo(content):
     assert r2.status == "draft" and r2.draft_step == 2 and r2.draft_total == 2
     assert r2.draft_options == r.draft_options and r2.cards == r.cards
     assert r2.pick_draft(1) == r.pick_draft(1)
-    assert r2.status == r.status == "map" and r2.cards == r.cards
+    assert r2.status == r.status == "collar" and r2.cards == r.cards
 
 
 def test_roundtrip_no_primeiro_draft_da_elite_ainda_tem_dois_passos(content):

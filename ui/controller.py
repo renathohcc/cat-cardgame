@@ -27,16 +27,20 @@ from typing import Any, Callable
 from core import load_content, roll_cat
 from core.ai import choose_action
 from core.duel import (
-    apply_action, attack_targets, card_targets, keyword_info, legal_actions, new_duel,
+    apply_action, attack_targets, card_cost, card_targets,
+    keyword_info, legal_actions, new_duel,
     new_duel_vs_enemy, view,
 )
 from core.types import (
-    Attack, Attacked, AtkBuffExpired, AtkBuffed, Card, CatDied, CatPlayed, Content,
+    Attack, Attacked, AtkBuffExpired, AtkBuffed, AtkReduced, Card, CatDied, CatPlayed, Content,
     DamageDealt, Deadlock, DeckSpec, DiceRolled, Drew, DrawSkipped, Duel, DuelEnded, DuelView,
     EffectPlayed, EndTurn, EnergyChanged, FieldCat, Healed, IllegalAction, LeaderDamaged,
-    LeaderHealed, PlayCat, PlayEffect, TurnStarted,
+    LeaderHealed, PlayCat, PlayEffect, TurnStarted, CatMoved, CatSurvived, ManiaExpired,
+    ManiaTriggered, PositionChanged, CollarTriggered, KeywordGained, LeaderMaxChanged,
 )
-from ui import anim, audio, text as T, timing as timing_mod
+from core.manias import FA_DE_CAIXA
+from ui import anim, audio, collar_icons as CI, text as T, timing as timing_mod
+from ui import mania_events as ME
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DICE_TIME = 2.6
@@ -73,6 +77,9 @@ class LogLine(tuple):
         return obj
 
 
+ATK_LOSS_DY = 56                                # px: abaixo do aviso da mania e do dano
+
+
 def _log_icon(ev: Any) -> str | None:
     if isinstance(ev, Attacked):
         return "attack"
@@ -82,6 +89,12 @@ def _log_icon(ev: Any) -> str | None:
         return "heal"
     if isinstance(ev, CatDied):
         return "skull"
+    if isinstance(ev, (ManiaTriggered, ManiaExpired)):
+        return "mania-" + ev.mania
+    if isinstance(ev, AtkReduced):
+        return "mania-sete-vidas"                     # so Sete vidas tira ATK assim
+    if isinstance(ev, CollarTriggered):
+        return "collar-" + ev.collar
     return None
 
 
@@ -160,6 +173,8 @@ class Controller:
         self.sel: tuple | None = None
         self.sel_targets: list[tuple] = []
         self.confirming = False
+        self._zooming = False                         # AtkBuffed em curso vem dos Zoomies
+        self._fallen: dict[tuple[str, int], str] = {}  # nome de quem acabou de sair de cada slot
         self.ai_t = 0.0
         self.over_t = 0.0
         self.in_deadlock = False
@@ -174,9 +189,9 @@ class Controller:
         for ev in self.duel.log:                      # dado e compra inicial (ja no estado)
             if isinstance(ev, TurnStarted):
                 self.turn_energy[ev.side] = ev.energy
-            line = T.describe(ev, self.shown)
+            line = self._collar_line(ev) or T.describe(ev, self.shown)
             if line and not isinstance(ev, (Drew, DrawSkipped)):
-                self._log(*line)
+                self._log(*line, icon=_log_icon(ev))
         self.refresh()
 
     def _deck(self, rng: Random, prefix: str) -> DeckSpec:
@@ -246,6 +261,10 @@ class Controller:
         """So resta passar o turno (o botao pisca)."""
         return self.can_act() and all(isinstance(a, EndTurn) for a in self.legal)
 
+    def hand_cost(self, card: Card) -> int:
+        """Custo efetivo da carta da mao do jogador (o `core` decide: Guizo)."""
+        return card_cost(self.duel, "player", card)
+
     def hand_state(self, i: int) -> tuple[bool, list[str]]:
         """(jogavel, linhas curtas do motivo) da carta i da mao do jogador."""
         if not self.can_act():
@@ -253,8 +272,9 @@ class Controller:
         if i in self.playable:
             return True, []
         card = self.shown.me.hand[i]
-        if card.cost > self.shown.me.energy:
-            return False, T.energy_short_reason(card, self.shown.me.energy)
+        cost = self.hand_cost(card)
+        if cost > self.shown.me.energy:
+            return False, T.energy_short_reason(cost, self.shown.me.energy)
         if card.kind == "effect":
             return False, ["SEM ALVO", "VÁLIDO"]
         return False, ["SEM SLOT", "VAZIO"]
@@ -312,6 +332,10 @@ class Controller:
         """Gato que NAO pode ser escolhido agora: "taunt" (Provocar na frente), "dim" ou None."""
         if ("slot", n) in self.sel_targets:
             return None
+        fc = T.side_view(self.shown, side).field[n]
+        if fc is not None and fc.boxed and (self.sel and self.sel[0] == "slot" and side == "enemy"
+                                            or self.targeting() and self.effect_plan(self.sel_card())[0] == side):
+            return "dim"                                  # na caixa: a caixa aparece, sem escudo
         if self.sel and self.sel[0] == "slot":
             if side != "enemy":
                 return None
@@ -351,6 +375,8 @@ class Controller:
         """(chave, texto) do estado do gato em campo, para destaque/tooltip."""
         if self.duel.turn_side != side or self.duel.winner is not None:
             return "idle", ""
+        if fc.asleep:
+            return "sleep", "Dormindo: não ataca neste turno"
         if fc.attacked:
             return "spent", "Já atacou neste turno"
         if side == "player" and self.idle:
@@ -366,7 +392,7 @@ class Controller:
         return "new", "Acabou de entrar: não ataca neste turno"
 
     def taunt_in_way(self) -> bool:
-        return any(fc is not None and "provocar" in fc.keywords
+        return any(fc is not None and "provocar" in fc.keywords and not fc.boxed
                    for fc in self.shown.opponent.field)
 
     def keyword_text(self, kid: str) -> tuple[str, str]:
@@ -551,7 +577,7 @@ class Controller:
             card = self.shown.me.hand[i]
             self.cancel()
             if why and why[0] == "FALTAM":
-                self.say(f"Energia insuficiente: {T.label(card)} custa {card.cost} e você tem "
+                self.say(f"Energia insuficiente: {T.label(card)} custa {self.hand_cost(card)} e você tem "
                          f"{self.shown.me.energy}", "error")
             elif why and why[0] == "SEM SLOT":
                 self.say("Seu campo está cheio: não há slot vazio", "error")
@@ -628,6 +654,8 @@ class Controller:
             action = None
         if action is not None and action in self.legal:
             self._do(action)
+        elif target[0] == "slot" and self._say_boxed(side, target[1]):
+            return
         elif is_enter or choice is not None:
             self.say("Escolha um dos alvos destacados (ESC cancela)", "error")
         elif leader is not None:
@@ -645,11 +673,21 @@ class Controller:
         action = Attack(self.sel[1], target)
         if action in self.legal:
             self._do(action)
+        elif target[0] == "slot" and self._say_boxed("enemy", target[1]):
+            return
         elif self.taunt_in_way():
             audio.sfx("shield_protected")
             self.say("Provocar: derrote primeiro o gato com Provocar", "error")
         else:
             self.say("Esse alvo não é permitido", "error")
+
+    def _say_boxed(self, side: str, n: int) -> bool:
+        """Avisa (e devolve True) se o gato clicado esta na caixa."""
+        fc = T.side_view(self.shown, side).field[n]
+        if fc is None or not fc.boxed:
+            return False
+        self.say("Fã de caixa: na caixa, ninguém pode escolher esse gato", "error")
+        return True
 
     def _click_leader(self, side: str) -> None:
         if self.targeting():
@@ -689,6 +727,9 @@ class Controller:
         return bool(self.enemy and self.enemy.get("tipo") == "chefe")
 
     def _kind(self, ev: Any, dead: bool) -> str:
+        mania_kind = ME.kind_of(ev)
+        if mania_kind:
+            return mania_kind
         if isinstance(ev, (DamageDealt, CatDied)):
             return "result"
         if isinstance(ev, LeaderDamaged):
@@ -699,7 +740,8 @@ class Controller:
             return "buff"
         if isinstance(ev, (TurnStarted, Drew, DrawSkipped)):
             return "turn"
-        if isinstance(ev, EnergyChanged):
+        if isinstance(ev, (EnergyChanged, CollarTriggered, KeywordGained, LeaderMaxChanged,
+                             AtkReduced)):                  # junto do golpe que o causou
             return "join"
         return type(ev).__name__
 
@@ -712,7 +754,8 @@ class Controller:
             k = self._kind(ev, dead)
             if k == "join" and groups:
                 groups[-1][1].append(ev)
-            elif groups and k == groups[-1][0] and k in ("result", "heal", "turn", "buff"):
+            elif groups and k == groups[-1][0] and (k in ("result", "heal", "turn", "buff")
+                                                    or k == "move" and isinstance(ev, CatMoved)):
                 groups[-1][1].append(ev)
             else:
                 groups.append((k, [ev]))
@@ -723,7 +766,8 @@ class Controller:
         self.cur = beat
         self.beat_t = 0.0
         for ev in beat.events:
-            line = T.describe(ev, self.shown)
+            line = (ME.mania_line(ev, self.shown, self.content, self._fallen)
+                    or self._collar_line(ev) or T.describe(ev, self.shown))
             if line:
                 self._log(*line, icon=_log_icon(ev))
             starting = any(isinstance(e, TurnStarted) for e in beat.events)
@@ -731,6 +775,20 @@ class Controller:
             self._sfx_for(ev, starting)
             self._apply_shown(ev)
         self._impact_feedback(beat.events)
+
+    def _collar_line(self, ev: Any) -> tuple[str, str] | None:
+        """Linha do registro dos eventos de coleira."""
+        if isinstance(ev, CollarTriggered):
+            who = "" if ev.side == "player" else " (inimigo)"
+            return (f"{CI.name(self.content, ev.collar)}{who}", ev.side)
+        if isinstance(ev, KeywordGained):
+            fc = T.side_view(self.shown, ev.side).field[ev.slot]
+            name = T.label(fc.card) if fc is not None else "gato"
+            return (f"{name} ({T.owner_tag(ev.side)}) ganha {self.keyword_text(ev.keyword)[0]}", "good")
+        if isinstance(ev, LeaderMaxChanged):
+            who = "Seu Líder" if ev.side == "player" else "Líder inimigo"
+            return (f"{who}: HP máximo {ev.amount:+d} ({ev.hp_max})", "good")
+        return None
 
     def _impact_feedback(self, events: list) -> None:
         """Pausa no impacto e tremor de tela do beat (so cosmetico; o estado ja foi aplicado)."""
@@ -768,6 +826,16 @@ class Controller:
 
     def _fx_for(self, ev: Any, starting: bool = False) -> None:
         fx = self.fx
+        mania_fx = ME.fx_args(ev, self.content)
+        if mania_fx:
+            fx.append(Fx(**mania_fx))
+        if isinstance(ev, CollarTriggered):
+            fx.append(Fx("collar", ev.side, ev.slot, 1.2, text=CI.name(self.content, ev.collar),
+                         data=ev.collar))
+        elif isinstance(ev, KeywordGained):
+            fx.append(Fx("flash", ev.side, ev.slot, 0.4, color="buff"))
+            fx.append(Fx("float", ev.side, ev.slot, 0.95,
+                         text=self.keyword_text(ev.keyword)[0].upper(), color="buff"))
         if isinstance(ev, EffectPlayed):
             fx.append(Fx("cast", ev.side, None, 1.1, text=ev.card.name))
             tgt = self._target_side(ev)
@@ -781,6 +849,9 @@ class Controller:
             fx.append(Fx("float", ev.side, ev.slot, 0.95, text=f"+{ev.amount} ATK", color="buff"))
         elif isinstance(ev, AtkBuffExpired):
             fx.append(Fx("float", ev.side, ev.slot, 0.8, text=f"-{ev.amount} ATK", color="dim"))
+        elif isinstance(ev, AtkReduced):           # abaixo do numero de dano, sem cobri-lo
+            fx.append(Fx("float", ev.side, ev.slot, 1.2, text=f"-{ev.amount} ATK", color="buff",
+                         data=ATK_LOSS_DY))
         elif isinstance(ev, EnergyChanged) and not starting:
             prev = T.side_view(self.shown, ev.side).energy
             gain = ev.energy - prev
@@ -853,7 +924,7 @@ class Controller:
             audio.sfx("cat_death")
         elif isinstance(ev, (Healed, LeaderHealed)):
             audio.sfx("heal")
-        elif isinstance(ev, AtkBuffed):
+        elif isinstance(ev, (AtkBuffed, KeywordGained)):
             audio.sfx("buff")
         elif isinstance(ev, EnergyChanged) and not starting:
             if ev.energy > T.side_view(self.shown, ev.side).energy:
@@ -883,6 +954,10 @@ class Controller:
 
     def _apply_shown(self, ev: Any) -> None:
         sh = self.shown
+        if not isinstance(ev, (ManiaTriggered, CatMoved, AtkBuffed, PositionChanged)):
+            self._zooming = False
+        if ME.apply(self, ev):
+            return
         if isinstance(ev, TurnStarted):
             sh.turn_side = ev.side
             sv = T.side_view(sh, ev.side)
@@ -900,7 +975,8 @@ class Controller:
         elif isinstance(ev, CatPlayed):
             sv = T.side_view(sh, ev.side)
             c = ev.card
-            sv.field[ev.slot] = FieldCat(c, c.atk, c.hp, c.hp, c.keywords, ready=False)
+            sv.field[ev.slot] = FieldCat(c, c.atk, c.hp, c.hp, c.keywords, ready=False,
+                                         boxed=c.mania == FA_DE_CAIXA)
             sv.hand_count -= 1
             if sv.hand is not None:
                 for k, h in enumerate(sv.hand):
@@ -911,6 +987,8 @@ class Controller:
             fc = T.side_view(sh, ev.side).field[ev.attacker_slot]
             if fc is not None:
                 fc.ready, fc.attacked = False, True
+                if fc.napped:
+                    fc.nap_bonus_used = True
         elif isinstance(ev, (DamageDealt, Healed)):
             fc = T.side_view(sh, ev.side).field[ev.slot]
             if fc is not None:
@@ -926,18 +1004,37 @@ class Controller:
                             break
         elif isinstance(ev, LeaderHealed):
             T.side_view(sh, ev.side).leader_hp = ev.hp_left
+        elif isinstance(ev, LeaderMaxChanged):
+            sv = T.side_view(sh, ev.side)
+            sv.leader_hp, sv.leader_hp_max = ev.hp_left, ev.hp_max
+        elif isinstance(ev, KeywordGained):
+            fc = T.side_view(sh, ev.side).field[ev.slot]
+            if fc is not None and ev.keyword not in fc.keywords:
+                fc.keywords = (*fc.keywords, ev.keyword)
+                if ev.keyword == "investida":
+                    fc.ready = True
         elif isinstance(ev, AtkBuffed):
             fc = T.side_view(sh, ev.side).field[ev.slot]
             if fc is not None:
                 fc.atk = ev.atk
-                if ev.temporary:
+                if ev.temporary and self._zooming:       # dura ate o fim do proximo turno
+                    fc.zoom_atk += ev.amount
+                elif ev.temporary:
                     fc.atk_bonus_turn += ev.amount
         elif isinstance(ev, AtkBuffExpired):
             fc = T.side_view(sh, ev.side).field[ev.slot]
             if fc is not None:
                 fc.atk = ev.atk
-                fc.atk_bonus_turn = max(0, fc.atk_bonus_turn - ev.amount)
+                if not fc.atk_bonus_turn and fc.zoom_atk:
+                    fc.zoom_atk = max(0, fc.zoom_atk - ev.amount)
+                else:
+                    fc.atk_bonus_turn = max(0, fc.atk_bonus_turn - ev.amount)
+        elif isinstance(ev, AtkReduced):
+            fc = T.side_view(sh, ev.side).field[ev.slot]
+            if fc is not None:
+                fc.atk = ev.atk
         elif isinstance(ev, CatDied):
+            self._fallen[(ev.side, ev.slot)] = T.label(ev.card)
             T.side_view(sh, ev.side).field[ev.slot] = None
             self.stats["lost" if ev.side == "player" else "killed"] += 1
         elif isinstance(ev, LeaderDamaged):
@@ -1055,6 +1152,10 @@ class Controller:
 
     # ------------------------------------------------------------ resumo / testes
     def summary(self) -> list[str]:
+        """Resumo completo (com a seed, para reproduzir um duelo). A tela usa `summary_lines`."""
+        return self.summary_lines() + [f"Seed: {self.seed}"]
+
+    def summary_lines(self) -> list[str]:
         sh = self.shown
         lines = [
             f"Turnos: você {sh.me.turns_taken}, inimigo {sh.opponent.turns_taken}",
@@ -1065,7 +1166,6 @@ class Controller:
         ]
         if self.stats["deadlock"]:
             lines.append("O duelo foi decidido no Impasse")
-        lines.append(f"Seed: {self.seed}")
         return lines
 
     def settle(self, max_steps: int = 5000) -> None:

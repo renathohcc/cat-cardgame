@@ -158,7 +158,7 @@ def texto_do_painel(c, ad) -> list[str]:
 
 def painel_sem_candidatos(c, deck_size: int):
     c2 = copy.deepcopy(c)
-    c2.rules["duel"]["deck_size"] = deck_size
+    c2.rules["player_deck"]["cats"] = deck_size
     h = hub_no_cercado()
     s: SaveData = h.save
     s.cats = [x for x in s.cats if x.stage == "adult"][:deck_size]   # so o minimo: ninguem pode ser doado
@@ -171,23 +171,23 @@ def painel_sem_candidatos(c, deck_size: int):
 
 
 def test_texto_da_adocao_usa_o_deck_size_das_regras(c):
-    assert c.rules["duel"]["deck_size"] == 12
+    assert c.rules["player_deck"]["cats"] == 8
     ad = AdoptionController(c, hub_no_cercado().save)
-    assert ad.deck_size == 12
+    assert ad.deck_size == 8
 
 
 def test_texto_do_painel_cheio_mostra_o_deck_size_lido_das_regras(c):
-    ad = painel_sem_candidatos(c, 12)
+    ad = painel_sem_candidatos(c, 8)
     assert ad.room_cats() == []
-    assert has_text(texto_do_painel(c, ad), "manter 12 adultos")
+    assert has_text(texto_do_painel(c, ad), "manter 8 adultos")
 
 
 def test_texto_do_painel_acompanha_um_deck_size_diferente(c):
-    ad = painel_sem_candidatos(c, 12)
+    ad = painel_sem_candidatos(c, 8)
     ad.deck_size = 9                                   # o texto vem do controlador, nao de literal
     assert ad.room_cats() == []
     textos = texto_do_painel(c, ad)
-    assert has_text(textos, "manter 9 adultos") and not has_text(textos, "manter 12 adultos")
+    assert has_text(textos, "manter 9 adultos") and not has_text(textos, "manter 8 adultos")
 
 
 # ------------------------------------------------------------ bloco economy do ui_timing.json

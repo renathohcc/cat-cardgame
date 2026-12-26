@@ -62,11 +62,12 @@ def test_pesos_de_iv_decididos_pelo_renatho() -> None:
 
 
 def test_regras_de_duelo_batem_com_o_gdd() -> None:
-    # first_player_energy_start = 1: quem comeca tem energia 1 so no 1o turno (GDD, CONTRATOS 1.4).
+    # Energia inicial 2 (quem comeca) e 3 (o outro): decisao do Renatho de 2026-12-24 (o GDD traz a antiga).
     r = _json("rules.json")
     assert r["duel"] == {
         "leader_hp": 20, "slots": 5, "initial_hand": 4, "draw_per_turn": 1,
-        "hand_max": 7, "energy_start": 2, "first_player_energy_start": 1,
+        "hand_max": 7, "energy_start": 2, "first_player_energy_start": 2,
+        "second_player_energy_start": 3,
         "energy_per_turn": 1, "energy_cap": 7,
         "deck_size": 12, "first_player_no_attack_first_turn": True,
         "draw_on_first_turn": True,

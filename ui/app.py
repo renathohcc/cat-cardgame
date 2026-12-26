@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pygame
 
-from ui import audio, errors, layout as L, scenes, scenes_clareza, scenes_novas, widgets as Wd
+from ui import audio, errors, layout as L, scenes, scenes_clareza, scenes_manias, scenes_novas, widgets as Wd
 from ui.shell import Shell
 from ui.controller import Controller, load_game_content
 from ui.render import UIState, draw_frame
@@ -30,7 +30,10 @@ def make_controller(seed: int, enemy: str | None = None) -> Controller:
 
 def screenshot(path: str, seed: int, scene: str, enemy: str | None = None) -> None:
     pygame.init()
-    if scene in scenes_clareza.SCENES:
+    if scene in scenes_manias.SCENES:
+        ctrl = scenes_manias.make(seed, scene)
+        ui = scenes_manias.build(ctrl, scene)
+    elif scene in scenes_clareza.SCENES:
         ctrl, ui = scenes_clareza.setup(seed, scene, enemy)
     elif scene in scenes_novas.NEW_SCENES:
         ctrl = scenes_novas.make(seed, scene, enemy)
@@ -47,18 +50,18 @@ def screenshot(path: str, seed: int, scene: str, enemy: str | None = None) -> No
     pygame.image.save(canvas, str(out))
 
 
-async def run(seed: int, enemy: str | None = None) -> None:
-    await errors.guarded(_run(seed, enemy), "duelo")
+async def run(seed: int, enemy: str | None = None, scene: str | None = None) -> None:
+    await errors.guarded(_run(seed, enemy, scene), "duelo")
 
 
-async def _run(seed: int, enemy: str | None = None) -> None:
+async def _run(seed: int, enemy: str | None = None, scene: str | None = None) -> None:
     pygame.init()
     audio.setup()
     hover = audio.HoverSound()
     disp = Display("duelo de teste")
     shell = Shell(disp)
     clock = pygame.time.Clock()
-    ctrl = make_controller(seed, enemy)
+    ctrl = scenes_manias.make(seed) if scene else make_controller(seed, enemy)
     canvas = pygame.Surface((W, H))
     ui = UIState()
     press: tuple[tuple | None, tuple[int, int]] | None = None

@@ -431,10 +431,16 @@ def render(text: str, color: tuple[int, int, int], scale: int = 1) -> pygame.Sur
     return s
 
 
+_squeeze_w: int | None = None         # largura maxima da caixa em desenho (`draw_box`)
+
+
 def draw(surf: pygame.Surface, text: str, x: int, y: int, color: tuple[int, int, int],
          scale: int = 1, align: str = "left") -> int:
-    """Desenha com o topo das maiusculas em y. Retorna a largura desenhada."""
+    """Desenha com o topo das maiusculas em y. Retorna a largura desenhada.
+    Dentro de `draw_box`, o texto mais largo que a caixa e estreitado na horizontal."""
     img = render(text, color, scale)
+    if _squeeze_w is not None and img.get_width() > _squeeze_w:
+        img = pygame.transform.smoothscale(img, (max(1, _squeeze_w), img.get_height()))
     w = img.get_width()
     if align == "center":
         x -= w // 2
@@ -458,6 +464,57 @@ def wrap(text: str, max_w: int, scale: int = 1) -> list[str]:
     if cur:
         lines.append(cur)
     return lines or [""]
+
+
+def wrap_full(text: str, max_w: int, scale: int = 1) -> list[str]:
+    """`wrap` que tambem parte a palavra maior que max_w (nomes dados pelo jogador)."""
+    out: list[str] = []
+    for line in wrap(text, max_w, scale):
+        while len(line) > 1 and width(line, scale) > max_w:
+            cut = len(line) - 1
+            while cut > 1 and width(line[:cut], scale) > max_w:
+                cut -= 1
+            out.append(line[:cut])
+            line = line[cut:]
+        out.append(line)
+    return out
+
+
+MAX_SQUEEZE = 1.4                      # alem disso o texto ficaria ilegivel
+
+
+def box_lines(text: str, max_w: int, max_lines: int = 1, scale: int = 1) -> list[str]:
+    """Linhas de `text` para uma caixa. Se nem quebrando cabe em `max_lines`, redistribui em
+    linhas um pouco mais largas (que `draw_box` estreita), sem perder caractere. So um texto muito
+    alem de qualquer conteudo do jogo (nome tem no maximo 16 letras) e cortado."""
+    if width(text, scale) <= max_w:
+        return [text]
+    wide = max_w
+    lines = [text] if max_lines <= 1 else wrap_full(text, wide, scale)
+    while max_lines > 1 and len(lines) > max_lines:
+        wide += 4
+        lines = wrap_full(text, wide, scale)
+    if max(width(ln, scale) for ln in lines) <= max_w * MAX_SQUEEZE:
+        return lines
+    cut = [text] if max_lines <= 1 else wrap_full(text, max_w, scale)
+    last = max(1, max_lines) - 1
+    return cut[:last] + [fit(" ".join(cut[last:]), max_w, scale)]
+
+
+def draw_box(surf: pygame.Surface, text: str, x: int, y: int, color: tuple[int, int, int], max_w: int,
+             max_lines: int = 1, scale: int = 1, align: str = "left", step: int | None = None) -> int:
+    """Desenha `text` inteiro em ate `max_lines` linhas de `max_w` (ver `box_lines`), estreitando
+    a linha na horizontal so em ultimo caso. `x`/`align` como em `draw`. Devolve o y apos o texto."""
+    global _squeeze_w
+    step = step or (CAP_H + 3) * scale
+    for line in box_lines(text, max_w, max_lines, scale):
+        _squeeze_w = max_w
+        try:                            # `draw` e o unico ponto que escreve (testes o espionam)
+            draw(surf, line, x, y, color, scale, align)
+        finally:
+            _squeeze_w = None
+        y += step
+    return y
 
 
 def fit(text: str, max_w: int, scale: int = 1) -> str:

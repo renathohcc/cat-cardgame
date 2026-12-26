@@ -7,7 +7,7 @@ Enquanto aberta, `Overlay.handle` consome teclado e mouse e o loop nao atualiza 
 
 Contexto da pausa (`open_pause`): `run` (ha run em andamento: mostra ABANDONAR RUN), `menu`
 (hub: mostra SAIR PARA O MENU). SAIR DO JOGO sempre aparece; dentro de uma run pede confirmacao
-(a run em andamento se perde, como ao fechar a janela).
+(a run em andamento e abandonada = derrota, como ao fechar a janela).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from ui.theme import C
 LABEL = {"continue": "CONTINUAR", "options": "OPÇÕES", "abandon": "ABANDONAR RUN",
          "menu": "SAIR PARA O MENU", "quit": "SAIR DO JOGO"}
 DANGER = (160, 64, 64)
-ASK_TEXT = {"quit": ("SAIR DO JOGO?", "A run em andamento será perdida.")}
+ASK_TEXT = {"quit": ("SAIR DO JOGO?", "A run conta como derrota. O já vencido fica.")}
 
 
 class Overlay:

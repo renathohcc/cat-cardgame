@@ -2,7 +2,8 @@
 
 So chama a API publica do core (`new_game`, `read_save`, `write_save`) e delega a colecao ao
 `CollectionController` e a run ao `RunController`. O save so e gravado entre runs: nada de
-retomar run (fechar a janela no meio da run = run perdida, o save fica como estava).
+retomar run (sair do jogo no meio da run = `shutdown`: run abandonada, derrota, com o que ja
+foi vencido gravado no save).
 
 Modos: "menu" | "cercado" (hub: Criatorio animado) | "colecao" | "criatorio" (breed) | "run" |
 "novidades" | "adocao" | "resultado". Tudo que termina (adocao, resultado, colecao) volta ao cercado.
@@ -20,7 +21,8 @@ from random import Random
 from dataclasses import dataclass
 
 from core import (RunSettlement, SaveData, advance_after_run, close_run, create_adoption, has_pending_adoption,
-                  kittens_in_basket, new_game, prestige_level, read_save, update_prestige, write_save)
+                  kittens_in_basket, new_game, player_deck_size, player_tricks,
+                  prestige_level, read_save, update_prestige, write_save)
 from core import Content, breed_cfg
 from core.types import IllegalAction
 from ui import audio, errors, layout_hub as LH, timing as timing_mod
@@ -72,6 +74,7 @@ class HubController:
         self.has_file = False
         self.confirm_new = False
         self.wants_quit = False
+        self._trim_warned: SaveData | None = None
         self.toast: Toast | None = None
         self.result_text = ""
         self.result_win = False
@@ -152,7 +155,7 @@ class HubController:
     def save_summary(self) -> str:
         if self.can_continue:
             s = self.save
-            txt = f"Save: {len(s.cats)} gatos, deck {len(s.deck)}/{self.content.rules['duel']['deck_size']}"
+            txt = f"Save: {len(s.cats)} gatos, deck {len(s.deck)}/{player_deck_size(self.content)}"
             return txt + ("  (adoção pendente)" if has_pending_adoption(s) else "")
         if self.load_error:
             return "Save corrompido ou ilegível."
@@ -522,16 +525,6 @@ class HubController:
             elif elem == ("confirm_no",):
                 self.confirm_new = False
             return
-        if elem and elem[0] in ("vol", "vol_set", "mute"):
-            mgr = audio.manager()
-            if elem[0] == "mute":
-                mgr.toggle_mute()
-            elif elem[0] == "vol":
-                mgr.adjust_volume(elem[1], elem[2])
-            else:
-                mgr.set_volume(elem[1], elem[2])
-            audio.sfx("ui_click")
-            return
         if elem == ("menu_options",):
             self.options_requested = True
             return
@@ -541,6 +534,7 @@ class HubController:
         if item == "continue" and self.can_continue:
             self.col = CollectionController(self.content, self.save, self.persist)
             self.enter_pen()
+            self.warn_trimmed_deck()
         elif item == "new_game":
             if self.has_file:
                 self.confirm_new = True
@@ -548,6 +542,18 @@ class HubController:
                 self.start_new_game()
         elif item == "quit":
             self.wants_quit = True
+
+    def warn_trimmed_deck(self) -> None:
+        """Save antigo com deck maior: o core tirou gatos do deck ao abrir; avisa uma vez."""
+        n = self.save.deck_trimmed if self.save else 0
+        if not n or self._trim_warned is self.save:
+            return
+        self._trim_warned = self.save
+        tricks = len(player_tricks(self.content))
+        extra = f" mais {tricks} truques" if tricks else ""
+        self.col.say(f"O deck agora tem {player_deck_size(self.content)} gatos{extra}. {n} "
+                     f"gato{'s saíram' if n != 1 else ' saiu'} do deck, mas continua"
+                     f"{'m' if n != 1 else ''} na coleção.", "warn", 9.0)
 
     def backup_save(self) -> str | None:
         """Move o save atual para `<nome>.bak` (substitui .bak anterior). Devolve erro ou None."""
@@ -769,6 +775,15 @@ class HubController:
             return
         self.result_detail.append("Nenhum gato para adotar desta vez")
         self.mode = "resultado"
+
+    def shutdown(self) -> None:
+        """O jogo vai fechar (janela ou pausa > SAIR): run em andamento e encerrada pelo caminho
+        normal de fim de run (moedas, breed, adocao, save). Sem run, so tenta o que ficou
+        pendente. Pode ser chamado mais de uma vez."""
+        if self.mode == "run" and self.rc:
+            self.rc.forfeit()
+            self._check_run_end()
+        self.retry_settle()
 
     def _settle(self, run, win: bool, nodes: int) -> RunSummary | None:
         """`close_run` do core. Run que nao e uma `Run` de verdade (teste/demo) fica sem resumo."""

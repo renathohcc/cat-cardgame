@@ -9,7 +9,7 @@ from random import Random
 import pytest
 from jsonschema import Draft202012Validator
 
-from core import (adopt, advance_after_run, can_adopt, close_run, create_adoption, donate_offer,
+from core import (adopt, can_start_breed, advance_after_run, can_adopt, close_run, create_adoption, donate_offer,
                   get_cat, new_game, new_run_from_save, read_save, save_to_dict, start_breed,
                   write_save, available_cats, set_deck)
 from economia_helpers import SAVE_SCHEMA, build, cid, content as _content, finished_run
@@ -82,7 +82,7 @@ def test_neto_e_geracao_3_e_a_geracao_se_mantem_ao_virar_adulto(c, save):
                 and x.id not in (crescido.id,) and x.generation == 1), None)
     macho, femea = (crescido, par) if crescido.sex == "M" else (par, crescido)
     set_deck(c, save, [x.id for x in available_cats(save)
-                       if x.id not in (macho.id, femea.id)][:12])
+                       if x.id not in (macho.id, femea.id)][:8])
     start_breed(c, save, macho.id, femea.id)
     save.breeding[-1]["runs_left"] = 1
     neto = advance_after_run(c, save, Random(5), 3).born
@@ -241,9 +241,9 @@ def carreira(c, seed: int, n_runs: int = 6) -> dict:
         if not s.breeding:
             m = next((x for x in available_cats(s) if x.sex == "M"), None)
             f = next((x for x in available_cats(s) if x.sex == "F"), None)
-            if m and f and len(available_cats(s)) - 2 >= 12:
+            if m and f and can_start_breed(c, s, m.id, f.id)[0]:
                 start_breed(c, s, m.id, f.id)
-        set_deck(c, s, [x.id for x in available_cats(s)][:12])
+        set_deck(c, s, [x.id for x in available_cats(s)][:8])
         run = new_run_from_save(c, s, rng)
         B.jogar_run(c, rng, run)
         close_run(c, s, run)
@@ -267,9 +267,9 @@ def test_seeds_diferentes_geram_saves_diferentes(c):
     assert carreira(c, 21) != carreira(c, 22)
 
 
-def test_carreira_mantem_os_invariantes_do_save_v2(c):
+def test_carreira_mantem_os_invariantes_do_save_v3(c):
     d = carreira(c, 5, n_runs=8)
-    assert d["schema_version"] == 2
+    assert d["schema_version"] == 3
     ids = [x["id"] for x in d["cats"]]
     assert len(ids) == len(set(ids))
     assert d["lifetime"]["runs_completed"] <= 8

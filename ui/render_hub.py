@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import pygame
 
-from ui import font, layout_hub as LH, sprites, timing as timing_mod, widgets as Wd
+from ui import text as T
+from ui import font, layout_hub as LH, mania as M, sprites, timing as timing_mod, widgets as Wd
 from ui.adoption_controller import AdoptionController
 from ui.collection_controller import CollectionController
 from ui.hub_controller import SHORT_RUN_TEXT, HubController
@@ -43,7 +44,6 @@ def draw_menu(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
         hot_ok = enabled and not hub.confirm_new
         button(surf, r, label, ui.mouse if hot_ok else (-100, -100), enabled, scale=2,
                base=DANGER if key == "quit" else None)
-    Wd.volume_panel(surf, ui.mouse if not hub.confirm_new else (-100, -100))
     button(surf, LH.options_button(), "OPÇÕES", ui.mouse if not hub.confirm_new else (-100, -100), scale=2,
            base=C["card"])
     info = LH.menu_info_rect()
@@ -55,8 +55,6 @@ def draw_menu(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
     else:
         font.draw(surf, font.fit(hub.save_summary(), info.w - 20), W // 2, info.centery - font.CAP_H // 2,
                   C["dim"], 1, "center")
-    if hub.save_path is not None:
-        font.draw(surf, font.fit(str(hub.save_path), W - 40), W // 2, H - 28, C["slot_edge"], 1, "center")
     font.draw(surf, "F11: tela cheia", W - 20, 18, C["slot_edge"], 1, "right")
     if hub.confirm_new:
         draw_confirm(surf, ui)
@@ -127,32 +125,36 @@ def draw_row(surf: pygame.Surface, col: CollectionController, row, i: int, ui: U
     if spr is not None:
         surf.blit(spr, spr.get_rect(center=(r.x + LH.COL_SPRITE + 16, cy)))
     dim = not usable
-    font.draw(surf, font.fit(row.label, LH.NAME_W), r.x + LH.COL_NAME, cy - font.CAP_H // 2,
-              C["dim"] if dim else (C["text"] if cat.name else SOFT), 1)
+    lines = font.box_lines(row.label, LH.NAME_W, 2)
+    for k, ln in enumerate(lines):
+        font.draw_box(surf, ln, r.x + LH.COL_NAME, cy - font.CAP_H // 2 if len(lines) == 1 else cy - 13 + k * 14,
+                      C["dim"] if dim else (C["text"] if cat.name else SOFT), LH.NAME_W)
     Wd.sex_badge(surf, r.x + LH.COL_SEX + 8, cy, cat.sex)
     bcol = Wd.breed_color(cat.breed)
-    font.draw(surf, font.fit(row.breed, LH.INFO_W), r.x + LH.COL_INFO, cy - 16,
-              mix_c(bcol, C["bg"], 0.4) if dim else bcol)
-    font.draw(surf, font.fit(col.nature_name(cat), LH.INFO_W), r.x + LH.COL_INFO, cy + 3,
-              NATURE_COLOR.get(cat.nature, C["text"]))
+    font.draw_box(surf, row.breed, r.x + LH.COL_INFO, cy - 16,
+                  mix_c(bcol, C["bg"], 0.4) if dim else bcol, LH.INFO_W)
+    font.draw_box(surf, col.nature_name(cat), r.x + LH.COL_INFO, cy + 3,
+                  NATURE_COLOR.get(cat.nature, C["text"]), LH.INFO_W)
     Wd.stars(surf, r.x + LH.COL_IV_ATK, cy - 5, cat.iv_atk, 2)
     Wd.stars(surf, r.x + LH.COL_IV_HP, cy - 5, cat.iv_hp, 2)
     x = r.x + LH.COL_STATS
     font.draw(surf, str(st.atk), x, cy - 16, C["atk"], 1)
     font.draw(surf, str(st.hp), x, cy + 3, C["hp"], 1)
-    font.draw(surf, font.fit(col.state_text(row), LH.STATE_W), r.x + LH.COL_STATE, cy - font.CAP_H // 2,
-              STATE_COLOR[row.state])
+    if cat.mania:
+        M.draw_icon(surf, cat.mania, LH.row_mania_rect(i).center)
+    font.draw_box(surf, col.state_text(row), r.x + LH.COL_STATE, cy - font.CAP_H // 2,
+                  STATE_COLOR[row.state], LH.STATE_W)
 
 
 def draw_detail(surf: pygame.Surface, col: CollectionController, ui: UIState,
-                d: pygame.Rect | None = None, cat=None, close: bool = False) -> None:
+                d: pygame.Rect | None = None, cat=None, close: bool = False) -> pygame.Rect | None:
     """Painel de detalhe do gato. `d`/`cat`/`close` servem a ficha do cercado."""
     d = d or LH.detail_panel()
     panel(surf, d)
     cat = cat or col.selected_cat()
     if cat is None:
         font.draw(surf, "Selecione um gato", d.centerx, d.y + 40, C["dim"], 1, "center")
-        return
+        return None
     row = col.row_of(cat)
     x, y = d.x + 12, d.y + 10
     text_fit(surf, row.label, x, y, C["warn"] if cat.name else C["text"], d.w - 24 - (30 if close else 0), "left", top=2)
@@ -185,15 +187,32 @@ def draw_detail(surf: pygame.Surface, col: CollectionController, ui: UIState,
     cx = x
     for lab, fill, val in (("ATK", C["atk"], st.atk), ("HP", C["hp"], st.hp), ("CUSTO", C["cost"], st.cost)):
         cx = Wd.stat_pill(surf, cx, y, fill, lab, str(val), 82).right + 6
-    Wd.keyword_row(surf, x, y + 28, d.right - 12, col.keyword_names(cat), 1)
+    y += 26
+    mania_area = None                               # nome aqui; o texto abre com o mouse em cima
+    if cat.mania:
+        mania_area = M.label(surf, col.content, cat.mania, x, y + 2, d.w - 24)
+        y += 20
+    Wd.keyword_row(surf, x, y, d.right - 12, col.keyword_names(cat), 1)
     iy = LH.donate_button(d).y - 34            # linhagem e historico (ficha 10a)
     pygame.draw.line(surf, C["slot_edge"], (x, iy - 4), (d.right - 12, iy - 4))
-    font.draw(surf, font.fit(col.lineage_text(cat), d.w - 24), x, iy, C["female"], 1)
-    font.draw(surf, font.fit(col.history_text(cat), d.w - 24), x, iy + 16, C["dim"], 1)
+    parents = font.box_lines(col.lineage_text(cat), d.w - 24, 2)
+    for k, ln in enumerate(parents):
+        font.draw_box(surf, ln, x, iy - 1 + k * 11, C["female"], d.w - 24)
+    font.draw_box(surf, col.history_text(cat), x, iy - 1 + len(parents) * 11 + (5 if len(parents) == 1 else 0),
+                  C["dim"], d.w - 24, 3 - len(parents), step=11)
     quiet = col.editing or col.confirm_donate
     m = (-100, -100) if quiet else ui.mouse
     button(surf, LH.rename_button(d), "RENOMEAR", m)
     button(surf, LH.donate_button(d), f"DOAR +{col.donate_value(cat)}", m, base=(120, 86, 28))
+    return mania_area
+
+
+def mania_hover(surf: pygame.Surface, content, items, mouse) -> None:
+    """Tooltip da mania sob o mouse; `items` = [(area, id da mania | None)]."""
+    for rect, mid in items:
+        if mid and rect.collidepoint(mouse):
+            M.tip(surf, content, mid, rect)
+            return
 
 
 def draw_collection(surf: pygame.Surface, col: CollectionController, ui: UIState) -> None:
@@ -206,7 +225,7 @@ def draw_collection(surf: pygame.Surface, col: CollectionController, ui: UIState
         font.draw(surf, "Nenhum gato com esse filtro.", LH.LIST_X + LH.ROW_W // 2, LH.ROW_Y0 + 40,
                   C["dim"], 1, "center")
     draw_scrollbar(surf, col, ui)
-    draw_detail(surf, col, ui)
+    detail_mania = draw_detail(surf, col, ui)
     m = ui.mouse if not (col.editing or col.confirm_donate) else (-100, -100)
     b = LH.action_buttons()
     button(surf, b["complete"], "COMPLETAR", m)
@@ -214,12 +233,49 @@ def draw_collection(surf: pygame.Surface, col: CollectionController, ui: UIState
     button(surf, b["start"], "INICIAR RUN", m, enabled=col.can_start, scale=2)
     button(surf, b["back"], "VOLTAR (ESC)", m, base=C["card"])
     button(surf, b["breed"], "BREED", m, base=(104, 76, 132))
-    text_fit(surf, col.hint(), LH.LIST_X + 4, 500, C["dim"], LH.ROW_W, "left")
+    text_fit(surf, col.hint(), LH.LIST_X + 4, 498, C["dim"], LH.ROW_W, "left")
+    trick = draw_tricks(surf, col, m)
+    if not (col.editing or col.confirm_donate):
+        hover = [(LH.row_mania_rect(i), r.cat.mania) for i, r in enumerate(rows)]
+        sel = col.selected_cat()
+        if detail_mania and sel is not None:
+            hover.append((detail_mania, sel.mania))
+        mania_hover(surf, col.content, hover, ui.mouse)
+        if trick:
+            draw_trick_tip(surf, *trick)
     if col.editing:
         draw_rename(surf, col, ui)
     if col.confirm_donate:
         draw_donate_confirm(surf, col, ui)
     Wd.toast(surf, col.toast)
+
+
+def draw_tricks(surf: pygame.Surface, col: CollectionController, mouse):
+    """Os truques que acompanham os gatos no deck; devolve (carta, area) sob o mouse."""
+    hover = None
+    for i, card in enumerate(col.trick_cards()):
+        r = LH.trick_rect(i)
+        hot = r.collidepoint(mouse)
+        pygame.draw.rect(surf, C["effect_bg"], r, border_radius=5)
+        pygame.draw.rect(surf, WHITE if hot else C["effect"], r, 1, border_radius=5)
+        text_fit(surf, card.name, r.centerx, r.centery - font.CAP_H // 2, C["text"], r.w - 8, "center")
+        if hot:
+            hover = (card, r)
+    return hover
+
+
+def draw_trick_tip(surf: pygame.Surface, card, anchor: pygame.Rect) -> None:
+    lines = [f"Truque fixo · custo {card.cost}"]
+    for sentence in T.card_sentences(card):
+        lines += font.wrap(sentence, 296)
+    r = pygame.Rect(0, 0, 320, 36 + 16 * len(lines))
+    r.midbottom = (anchor.centerx, anchor.y - 6)
+    r.left = max(6, r.left)
+    pygame.draw.rect(surf, (16, 18, 30), r, border_radius=6)
+    pygame.draw.rect(surf, C["effect"], r, 2, border_radius=6)
+    font.draw(surf, card.name, r.x + 12, r.y + 10, C["effect"], 1)
+    for k, ln in enumerate(lines):
+        font.draw(surf, ln, r.x + 12, r.y + 28 + 16 * k, C["text"])
 
 
 def draw_scrollbar(surf: pygame.Surface, col: CollectionController, ui: UIState) -> None:
@@ -264,12 +320,12 @@ def draw_adoption(surf: pygame.Surface, ad: AdoptionController, ui: UIState) -> 
     Wd.title(surf, "ADOÇÃO", 24, 16, C["warn"], 2)
     font.draw(surf, f"MOEDAS {ad.coins}", W - 24, 22, C["warn"], 1, "right")
     n = len(ad.cats())
-    font.draw(surf, font.fit(f"{ad.summary()}. Adotar ou doar cada gato.", W - 200), 24, 56, C["dim"], 1)
+    font.draw_box(surf, f"{ad.summary()}. Adotar ou doar cada gato.", 24, 56, C["dim"], W - 200)
     font.draw(surf, f"Restam {n}", W - 24, 56, C["text"], 1, "right")
     font.draw(surf, ad.slots_text + (" (cheio)" if ad.kennel_full else ""), W - 24, 72,
               C["warn"] if ad.kennel_full else C["dim"], 1, "right")
     if ad.note:
-        font.draw(surf, font.fit(ad.note, 420), W - 24, 38, C["warn"], 1, "right")
+        font.draw_box(surf, ad.note, W - 24, 38, C["warn"], 420, align="right")
     for i, cat in enumerate(ad.visible()):
         if cat.id in ad.revealed:
             draw_offer_card(surf, ad, cat, i, ui)
@@ -311,31 +367,39 @@ def draw_offer_card(surf: pygame.Surface, ad: AdoptionController, cat, i: int, u
         edge = C["panel_edge"]
     pygame.draw.rect(surf, edge, r, 3 if tier else 2, border_radius=8)
     x, iw = r.x + 10, r.w - 20
-    art = pygame.Rect(x, r.y + 8, iw, 100)
+    art = pygame.Rect(x, r.y + 4, iw, 94)
     Wd.cat_art(surf, cat.breed, art)
     if tier:
         label = "IV PERFEITO 5/5!" if tier == "perfeito" else "IV ALTO!"
         strip = pygame.Rect(art.x, art.bottom - 20, art.w, 20)
         pygame.draw.rect(surf, C["warn"], strip)
-        font.draw(surf, font.fit(label, strip.w - 8), strip.centerx, strip.centery - font.CAP_H // 2, C["dark"], 1, "center")
-    y = art.bottom + 8
+        font.draw_box(surf, label, strip.centerx, strip.centery - font.CAP_H // 2, C["dark"], strip.w - 8, align="center")
+    y = art.bottom + 4
     text_fit(surf, ad.breed_name(cat), x, y, Wd.breed_color(cat.breed), iw, "left")
     y += 18
     sex_line(surf, x, y, cat.sex)
-    font.draw(surf, font.fit(ad.nature_name(cat), 100), r.right - 10, y,
-              NATURE_COLOR.get(cat.nature, C["text"]), 1, "right")
+    font.draw_box(surf, ad.nature_name(cat), r.right - 10, y,
+                  NATURE_COLOR.get(cat.nature, C["text"]), 100, align="right")
     y += 17
     y = Wd.wrap_lines(surf, ad.nature_effect(cat), x, y, iw, C["dim"], 1, 1, 13) + 2
     st = ad.stats_of(cat)
     for lab, col_, iv in (("ATK", C["atk"], cat.iv_atk), ("HP", C["hp"], cat.iv_hp)):
         font.draw(surf, f"IV {lab}", x, y, col_, 1)
         Wd.stars(surf, x + 82, y, iv, 2)
-        y += 17
-    y += 4
+        y += 15
+    y += 2
     cx = x
     for lab, fill, val in (("ATK", C["atk"], st.atk), ("HP", C["hp"], st.hp), ("CUSTO", C["cost"], st.cost)):
         cx = Wd.stat_pill(surf, cx, y, fill, lab, str(val), 62).right + 6
-    Wd.keyword_row(surf, x, y + 28, r.right - 8, ad.keyword_names(cat), 1)
+    names = ad.keyword_names(cat)
+    y = Wd.keyword_row(surf, x, y + 24, r.right - 8, names, 1)
+    if cat.mania:
+        y += 5 if names else 1
+        M.label(surf, ad.content, cat.mania, x, y + 2, iw)
+        room = LH.adopt_buttons(i)["adopt"].y - 3 - (y + 16)
+        lines = font.wrap(M.text(ad.content, cat.mania), iw)
+        step = 12 if len(lines) * 12 <= room + 3 else 11
+        Wd.wrap_lines(surf, M.text(ad.content, cat.mania), x, y + 17, iw, C["text"], 1, len(lines), step)
     b = LH.adopt_buttons(i)
     button(surf, b["adopt"], "ADOTAR (SEM VAGA)" if ad.kennel_full else "ADOTAR", ui.mouse, base=(46, 120, 80))
     button(surf, b["donate"], f"DOAR +{ad.value_of(cat)}", ui.mouse, base=(120, 86, 28))

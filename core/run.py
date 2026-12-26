@@ -7,12 +7,19 @@ from random import Random
 from typing import Any
 
 from core.cats import roll_cat
+from core.collars import ANTIPULGAS, PLAQUINHA_DE_PRATA, collar_params
+from core.content import player_deck_size, player_tricks
+from core.mapgen import fixed_map, generate_map
 from core.duel import card_from_effect, card_from_special, new_duel_vs_enemy
-from core.types import Cat, Content, DeckSpec, Duel, IllegalAction
+from core.types import (Cat, CollarTriggered, Content, DeckSpec, Duel, Event, IllegalAction,
+                        LeaderHealed, LeaderMaxChanged)
 
-__all__ = ["Run", "new_run", "new_run_from_save", "draft_pool", "RUN_STATUSES"]
+__all__ = ["Run", "new_run", "new_run_from_save", "draft_pool", "RUN_STATUSES",
+           "REST_OPTIONS",
+           "node_reward"]
 
-RUN_STATUSES = ("map", "draft", "duel", "finished")
+RUN_STATUSES = ("map", "draft", "duel", "rest", "collar", "finished")
+REST_OPTIONS = ("curar", "remover", "draft")
 
 
 def _run_cfg(content: Content) -> dict[str, Any]:
@@ -42,6 +49,22 @@ def draft_pool(content: Content) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def node_reward(content: Content, tipo: str) -> dict[str, Any]:
+    """O que um no do tipo `tipo` da: moedas, drafts, opcoes de coleira (0 = nenhuma)
+    e opcoes de descanso."""
+    cfg = _run_cfg(content)
+    gen = cfg.get("mapgen") or {}
+    eco = content.rules.get("economy", {}) or {}
+    key = {"batalha": "coins_battle_node", "elite": "coins_elite_node",
+           "chefe": "coins_boss_node"}.get(tipo)
+    drafts = {"batalha": 1,
+              "elite": gen.get("elite_drafts", cfg.get("drafts_elite", 1))}.get(tipo, 0)
+    collars = gen.get("elite_collar_options", 0) if tipo == "elite" and content.collars else 0
+    rest = list(gen.get("rest_options", ["draft"])) if tipo == "descanso" else []
+    return {"moedas": int(eco.get(key, 0)) if key else 0, "drafts": drafts,
+            "coleiras": collars, "descanso": rest}
+
+
 def _rng_state(rng: Random) -> list[Any]:
     version, internal, gauss = rng.getstate()
     return [version, list(internal), gauss]
@@ -52,14 +75,30 @@ def _set_rng_state(rng: Random, st: list[Any]) -> None:
 
 
 class Run:
-    """Estado de uma run. Estados: map -> (duel | draft) -> map ... -> finished."""
+    """Estado de uma run. Estados: map -> (duel | draft | rest) -> map ... -> finished.
+    Elite vencida: draft(s) -> collar (escolha de coleira) -> map.
 
-    def __init__(self, content: Content, rng: Random, cats: list[Cat]) -> None:
+    O HP do Lider do jogador (`leader_hp`) passa de duelo para duelo, sem cura
+    automatica. Descanso (status "rest"): uma unica escolha entre `rest_heal`,
+    `rest_remove` e `rest_draft` (quais existem: `rest_options`).
+    """
+
+    def __init__(self, content: Content, rng: Random, cats: list[Cat],
+                 run_map: list[dict[str, Any]] | None = None) -> None:
         self.content = content
         self.rng = rng
         self.cfg = _run_cfg(content)
         self.cats: list[Cat] = cats
-        self.cards: list[str] = []          # ids de efeitos/Espiritos do draft
+        self.cards: list[str] = []          # ids de efeitos/Espiritos (truques e draft)
+        self.collars: list[str] = []        # coleiras da run, na ordem em que vieram
+        self.collar_options: list[str] = []
+        self.path: list[str] = []           # ids dos nos escolhidos
+        self._map = run_map                 # mapa sorteado (None = run.map fixo)
+        self._layers = run_map if run_map is not None else fixed_map(self.cfg)
+        self.removed_cats: list[Cat] = []   # tirados no descanso (contam no historico)
+        self.leader_hp_max: int = content.rules.get("run_hp", {}).get(
+            "leader_hp", content.rules["duel"]["leader_hp"])
+        self.leader_hp: int = self.leader_hp_max
         self.layer = 0
         self.status = "map"
         self.result: str | None = None      # "vitoria" | "derrota"
@@ -77,7 +116,28 @@ class Run:
     # ------------------------------------------------------------ consulta
     @property
     def layers(self) -> list[dict[str, Any]]:
-        return self.cfg["map"]["layers"]
+        """Mapa completo; cada no traz `next` (ids ligados na camada seguinte)."""
+        return self._layers
+
+    def map_layers(self) -> list[dict[str, Any]]:
+        """Copia do mapa para exibir: nos com `id`, `tipo`, `inimigo`, `next` e
+        `recompensa` (ver `node_reward`)."""
+        return [{"nodes": [self._shown(n) for n in layer["nodes"]]} for layer in self._layers]
+
+    def edges(self) -> list[tuple[str, str]]:
+        return [(n["id"], t) for layer in self._layers for n in layer["nodes"]
+                for t in n["next"]]
+
+    def _shown(self, node: dict[str, Any]) -> dict[str, Any]:
+        return {**copy.deepcopy(node), "recompensa": node_reward(self.content, node["tipo"])}
+
+    def _reachable(self) -> list[dict[str, Any]]:
+        nodes = self._layers[self.layer]["nodes"]
+        if self.layer and self.path:
+            for prev in self._layers[self.layer - 1]["nodes"]:
+                if prev["id"] == self.path[-1]:
+                    return [n for n in nodes if n["id"] in prev["next"]]
+        return nodes
 
     @property
     def draft_step(self) -> int:
@@ -89,16 +149,55 @@ class Run:
     def available_nodes(self) -> list[dict[str, Any]]:
         if self.status != "map":
             return []
-        return [copy.deepcopy(n) for n in self.layers[self.layer]["nodes"]]
+        return [self._shown(n) for n in self._reachable()]
 
     def deck_spec(self) -> DeckSpec:
         """Deck atual da run (copias; o duelo nao altera a run)."""
         cards = [card_from_special(self.content, c) if c in self.content.specials
                  else card_from_effect(self.content, c) for c in self.cards]
-        return DeckSpec(cats=[copy.copy(c) for c in self.cats], cards=cards)
+        return DeckSpec(cats=[copy.copy(c) for c in self.cats], cards=cards,
+                        leader_hp=self.leader_hp, leader_hp_max=self.leader_hp_max,
+                        collars=tuple(self.collars))
 
     def deck_size(self) -> int:
         return len(self.cats) + len(self.cards)
+
+    @property
+    def can_skip_draft(self) -> bool:
+        return self.status == "draft" and bool(self._mapgen().get("draft_skip", False))
+
+    @property
+    def rest_options(self) -> list[str]:
+        """Escolhas validas agora, na ordem de data/run.json; [] fora do descanso."""
+        if self.status != "rest":
+            return []
+        return [o for o in self._configured_rest()
+                if o != "remover" or self.removable_refs()]
+
+    def removable_refs(self) -> list[str]:
+        """Ids (gato ou carta) que podem sair do deck no descanso, sem repetir.
+
+        O deck nunca fica com menos cartas que `rules.duel.initial_hand`, nem sem
+        nenhum corpo (gato ou Espirito)."""
+        if self.deck_size() - 1 < self.content.rules["duel"]["initial_hand"]:
+            return []
+        bodies = len(self.cats) + sum(c in self.content.specials for c in self.cards)
+        refs = [c.id for c in self.cats] + self.cards
+        if bodies <= 1:
+            refs = [r for r in self.cards if r not in self.content.specials]
+        return list(dict.fromkeys(refs))
+
+    def _mapgen(self) -> dict[str, Any]:
+        return self.cfg.get("mapgen") or {}
+
+    def _configured_rest(self) -> list[str]:
+        opts = self._mapgen().get("rest_options")
+        if opts is None:                       # run.json sem mapgen: so o draft
+            opts = ["draft"]
+        unknown = [o for o in opts if o not in REST_OPTIONS]
+        if unknown:
+            raise ValueError(f"run.json: rest_options desconhecidas {unknown}")
+        return [o for o in opts if o != "draft" or self.cfg.get("rest_draft", True)]
 
     def _need(self, status: str, what: str) -> None:
         if self.status != status:
@@ -107,20 +206,58 @@ class Run:
     # ------------------------------------------------------------ transicoes
     def choose_node(self, node_id: str) -> None:
         self._need("map", "choose_node")
-        for n in self.layers[self.layer]["nodes"]:
+        for n in self._reachable():
             if n["id"] == node_id:
                 self.node = copy.deepcopy(n)
                 break
         else:
             raise IllegalAction(f"no '{node_id}' nao esta disponivel nesta camada")
-        if self.node["tipo"] == "descanso":
-            if self.cfg.get("rest_draft", True):
-                self._open_draft("draft_options_rest", 1, fallback="draft_options")
-            else:
-                self.nodes_cleared += 1
-                self._advance()
-        else:
+        self.path.append(node_id)
+        if self.node["tipo"] != "descanso":
             self.status = "duel"
+        elif self._mapgen().get("rest_options") is not None:
+            self.status = "rest"
+            if not self.rest_options:
+                self._finish_rest()
+        elif self.cfg.get("rest_draft", True):
+            self._open_draft("draft_options_rest", 1, fallback="draft_options")
+        else:
+            self._finish_rest()
+
+    # ------------------------------------------------------------ descanso
+    def _need_rest(self, option: str, what: str) -> None:
+        self._need("rest", what)
+        if option not in self.rest_options:
+            raise IllegalAction(f"{what}: opcao '{option}' indisponivel neste descanso")
+
+    def rest_heal(self) -> int:
+        """Cura o Lider (rules.run_hp.rest_heal, ate o maximo); devolve o quanto curou."""
+        self._need_rest("curar", "rest_heal")
+        gain = self._heal(self.content.rules["run_hp"]["rest_heal"])
+        self._finish_rest()
+        return gain
+
+    def rest_remove(self, ref: str) -> None:
+        """Tira do deck da run 1 copia de `ref` (id de gato ou de carta)."""
+        self._need_rest("remover", "rest_remove")
+        if ref not in self.removable_refs():
+            raise IllegalAction(f"rest_remove: '{ref}' nao pode ser removido do deck")
+        cat = next((c for c in self.cats if c.id == ref), None)
+        if cat is not None:
+            self.cats.remove(cat)
+            self.removed_cats.append(cat)
+        else:
+            self.cards.remove(ref)
+        self._finish_rest()
+
+    def rest_draft(self) -> None:
+        """Troca o descanso pelo draft de descanso (status vira "draft")."""
+        self._need_rest("draft", "rest_draft")
+        self._open_draft("draft_options_rest", 1, fallback="draft_options")
+
+    def _finish_rest(self) -> None:
+        self.nodes_cleared += 1
+        self._advance()
 
     def start_duel(self, rng: Random, player_first: bool | None = None) -> Duel:
         self._need("duel", "start_duel")
@@ -133,27 +270,80 @@ class Run:
                                       player_first)
         return self.duel
 
-    def finish_duel(self, duel: Duel) -> None:
+    def finish_duel(self, duel: Duel) -> list[Event]:
+        """Fecha o duelo na run; devolve os eventos de coleira (Antipulgas)."""
         self._need("duel", "finish_duel")
         if duel is not self.duel:
             raise IllegalAction("finish_duel: duelo nao pertence a esta run")
         if duel.winner is None:
             raise IllegalAction("finish_duel: duelo ainda nao terminou")
         self.duel = None
+        self.leader_hp = max(0, duel.sides["player"].leader_hp)
         if duel.winner != "player":
             self._finish("derrota")
-            return
+            return []
+        events = self._after_victory()
         self.nodes_cleared += 1
         tipo = self.node["tipo"]
         self.wins[tipo] = self.wins.get(tipo, 0) + 1
         if self.node["tipo"] == "chefe":
             self._finish("vitoria")
-        else:
-            if self.node["tipo"] == "elite":
-                self._open_draft("draft_options_elite", self.cfg.get("drafts_elite", 1),
-                                 fallback="draft_options")
+        elif self.node["tipo"] == "elite":
+            count = self._mapgen().get("elite_drafts", self.cfg.get("drafts_elite", 1))
+            if count > 0:
+                self._open_draft("draft_options_elite", count, fallback="draft_options")
             else:
-                self._open_draft("draft_options", 1)
+                self._after_drafts()
+        else:
+            self._open_draft("draft_options", 1)
+        return events
+
+    def _after_victory(self) -> list[Event]:
+        if ANTIPULGAS not in self.collars:
+            return []
+        gain = self._heal(collar_params(self.content, ANTIPULGAS)["cura"])
+        if not gain:
+            return []
+        return [CollarTriggered("player", ANTIPULGAS),
+                LeaderHealed("player", gain, self.leader_hp)]
+
+    def _heal(self, amount: int) -> int:
+        gain = max(0, min(amount, self.leader_hp_max - self.leader_hp))
+        self.leader_hp += gain
+        return gain
+
+    # ------------------------------------------------------------ coleiras
+    def _after_drafts(self) -> None:
+        """Depois dos drafts de um no: elite ainda oferece uma coleira nova."""
+        count = self._mapgen().get("elite_collar_options", 0)
+        free = [c for c in self.content.collars if c not in self.collars]
+        if self.node["tipo"] == "elite" and count and free:
+            self.collar_options = self.rng.sample(free, min(count, len(free)))
+            self.status = "collar"
+        else:
+            self._advance()
+
+    def pick_collar(self, index: int) -> list[Event]:
+        """Fica com `collar_options[index]`; devolve os eventos imediatos."""
+        self._need("collar", "pick_collar")
+        if isinstance(index, bool) or not isinstance(index, int) \
+                or not 0 <= index < len(self.collar_options):
+            raise IllegalAction(f"pick_collar: indice invalido {index!r}")
+        collar = self.collar_options[index]
+        self.collars.append(collar)
+        self.collar_options = []
+        events: list[Event] = []
+        if collar == PLAQUINHA_DE_PRATA:
+            p = collar_params(self.content, collar)
+            self.leader_hp_max += p["hp_max"]
+            events = [CollarTriggered("player", collar),
+                      LeaderMaxChanged("player", p["hp_max"], self.leader_hp,
+                                       self.leader_hp_max)]
+            gain = self._heal(p["cura"])
+            if gain:
+                events.append(LeaderHealed("player", gain, self.leader_hp))
+        self._advance()
+        return events
 
     def pick_draft(self, index: int) -> str:
         self._need("draft", "pick_draft")
@@ -162,18 +352,28 @@ class Run:
             raise IllegalAction(f"pick_draft: indice invalido {index!r}")
         card = self.draft_options[index]
         self.cards.append(card)
-        self.draft_options = []
         self._draft_taken.append(card)
+        self._next_draft()
+        return card
+
+    def skip_draft(self) -> None:
+        """Pula o draft atual sem premio; numa sequencia, abre o seguinte."""
+        self._need("draft", "skip_draft")
+        if not self.can_skip_draft:
+            raise IllegalAction("skip_draft: esta run nao permite pular o draft")
+        self._next_draft()
+
+    def _next_draft(self) -> None:
+        self.draft_options = []
         if self.drafts_left > 0:
             self.drafts_left -= 1
             self._roll_draft()
-            return card
+            return
         self.draft_total = 0
         self._draft_taken = []
         if self.node["tipo"] == "descanso":
             self.nodes_cleared += 1
-        self._advance()
-        return card
+        self._after_drafts()
 
     def _advance(self) -> None:
         self.node = None
@@ -211,6 +411,7 @@ class Run:
         self.result = result
         self.node = None
         self.draft_options = []
+        self.collar_options = []
         self.drafts_left = self.draft_total = 0
         self._draft_taken = []
 
@@ -227,6 +428,10 @@ class Run:
             "drafts_left": self.drafts_left, "draft_total": self.draft_total,
             "draft_taken": list(self._draft_taken), "draft_key": self._draft_key,
             "cats": [asdict(c) for c in self.cats], "cards": list(self.cards),
+            "leader_hp": self.leader_hp, "leader_hp_max": self.leader_hp_max,
+            "removed_cats": [asdict(c) for c in self.removed_cats],
+            "collars": list(self.collars), "collar_options": list(self.collar_options),
+            "path": list(self.path), "map": copy.deepcopy(self._map),
             "rng": _rng_state(self.rng),
         }
 
@@ -236,13 +441,20 @@ class Run:
             raise ValueError(f"versao de run desconhecida: {d.get('version')!r}")
         if d["status"] not in RUN_STATUSES:
             raise ValueError(f"status de run invalido: {d['status']!r}")
-        run = cls(content, Random(), [Cat(**c) for c in d["cats"]])
+        run = cls(content, Random(), [Cat(**c) for c in d["cats"]],
+                  copy.deepcopy(d.get("map")))
+        run.collars = list(d.get("collars", []))
+        run.collar_options = list(d.get("collar_options", []))
+        run.path = list(d.get("path", []))
         run.status, run.result, run.layer = d["status"], d["result"], d["layer"]
         run.nodes_cleared = d["nodes_cleared"]
         run.wins = dict(d.get("wins", {}))
         run.node = copy.deepcopy(d["node"])
         run.draft_options = list(d["draft_options"])
         run.cards = list(d["cards"])
+        run.leader_hp_max = d.get("leader_hp_max", run.leader_hp_max)
+        run.leader_hp = d.get("leader_hp", run.leader_hp_max)
+        run.removed_cats = [Cat(**c) for c in d.get("removed_cats", [])]
         in_draft = run.status == "draft"
         run.drafts_left = d.get("drafts_left", 0)
         run.draft_total = d.get("draft_total", 1 if in_draft else 0)
@@ -267,7 +479,7 @@ def new_run(content: Content, rng: Random, cats: list[Cat] | None = None) -> Run
     da colecao): usa copias desses gatos (mesmos ids e nomes), sem sortear."""
     cfg = _run_cfg(content)
     start = cfg["start_deck"]
-    size = content.rules["duel"]["deck_size"]
+    size = player_deck_size(content)
     if cats is not None:
         if len(cats) != size:
             raise IllegalAction(f"o deck da run precisa de {size} gatos (veio {len(cats)})")
@@ -275,14 +487,21 @@ def new_run(content: Content, rng: Random, cats: list[Cat] | None = None) -> Run
             raise IllegalAction("deck da run com gatos repetidos")
         if any(c.stage != "adult" or c.rest_runs_left != 0 for c in cats):
             raise IllegalAction("deck da run so aceita adultos disponiveis")
-        return Run(content, rng, [copy.copy(c) for c in cats])
-    if start.get("origem", "sorteio") != "sorteio":
+    elif start.get("origem", "sorteio") != "sorteio":
         raise ValueError(f"start_deck.origem desconhecida: '{start.get('origem')}'")
-    if start["gatos"] != size:
+    elif not content.rules.get("player_deck") and start["gatos"] != size:
         raise ValueError(f"start_deck.gatos ({start['gatos']}) != rules.duel.deck_size ({size})")
-    cats = []
-    for i in range(size):
-        cat = roll_cat(content, rng)
-        cat.id = f"run-{i + 1}"
-        cats.append(cat)
-    return Run(content, rng, cats)
+    # o mapa e sorteado antes dos gatos: mesma seed, mesmo mapa, com ou sem colecao
+    gen = cfg.get("mapgen")
+    run_map = generate_map(gen, rng) if gen else None
+    if cats is None:
+        cats = []
+        for i in range(size):
+            cat = roll_cat(content, rng)
+            cat.id = f"run-{i + 1}"
+            cats.append(cat)
+    else:
+        cats = [copy.copy(c) for c in cats]
+    run = Run(content, rng, cats, run_map)
+    run.cards = player_tricks(content)
+    return run

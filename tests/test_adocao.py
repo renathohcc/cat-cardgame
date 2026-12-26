@@ -522,23 +522,28 @@ def test_donate_cat_tira_do_deck(content, save):
     assert extra.id not in save.deck
 
 
-def test_donate_cat_recusa_se_sobrarem_menos_de_12_adultos(content, save):
+def test_donate_cat_recusa_se_sobrarem_menos_de_8_adultos(content, save):
+    save.cats = save.cats[:8]
+    save.deck = save.deck[:8]
     alvo = save.cats[0]
-    assert len(available_cats(save)) == 12
+    assert len(available_cats(save)) == 8
     with pytest.raises(IllegalAction):
         donate_cat(content, save, alvo.id)
-    assert len(save.cats) == 12 and save.coins == 0
+    assert len(save.cats) == 8 and save.coins == 0
 
 
 def test_donate_cat_conta_so_adultos_disponiveis(content, save):
-    extra_cat(content, save, 7)
-    save.cats[0].rest_runs_left = 2     # 12 adultos, mas so 12-1+1... = 12 disponiveis com o extra
-    assert len(available_cats(save)) == 12
+    save.cats = save.cats[:9]
+    save.deck = save.deck[:8]
+    save.cats[0].rest_runs_left = 2     # 9 adultos, mas so 8 disponiveis
+    assert len(available_cats(save)) == 8
     with pytest.raises(IllegalAction):
         donate_cat(content, save, save.cats[1].id)
 
 
-def test_donate_cat_filhote_permitido_mesmo_com_12_adultos(content, save):
+def test_donate_cat_filhote_permitido_mesmo_com_8_adultos(content, save):
+    save.cats = save.cats[:8]
+    save.deck = save.deck[:8]
     k = mk_cat(content, "c-000500", 4, 4, stage="kitten", runs_as_kitten=0)
     save.cats.append(k)
     save.next_cat_id = 501
@@ -575,10 +580,12 @@ def test_can_donate_ok_com_adulto_fora_do_minimo(content, save):
     assert can_donate(content, save, e.id) == (True, "")
 
 
-def test_can_donate_recusa_quando_sobrariam_menos_de_12(content, save):
+def test_can_donate_recusa_quando_sobrariam_menos_de_8(content, save):
+    save.cats = save.cats[:8]
+    save.deck = save.deck[:8]
     ok, motivo = can_donate(content, save, save.cats[0].id)
     assert ok is False
-    assert motivo == "Precisa manter 12 adultos disponíveis."
+    assert motivo == "Precisa manter 8 adultos disponíveis."
 
 
 def test_can_donate_recusa_gato_em_breeding(content, save):
@@ -600,6 +607,8 @@ def test_can_donate_filhote_e_permitido(content, save):
 
 def _cenario(content, save, nome):
     if nome == "minimo":
+        save.cats = save.cats[:8]
+        save.deck = save.deck[:8]
         return save.cats[0].id
     if nome == "breed":
         e1, e2 = extra_cat(content, save, 7), extra_cat(content, save, 8)
@@ -639,18 +648,18 @@ def test_can_donate_nao_altera_o_save(content, save):
 
 
 # ------------------------------------------------------------ save_deck_draft
-@pytest.mark.parametrize("n", [0, 1, 5, 12])
-def test_rascunho_aceita_0_a_12(content, save, n):
+@pytest.mark.parametrize("n", [0, 1, 5, 8])
+def test_rascunho_aceita_0_a_8(content, save, n):
     ids = [c.id for c in save.cats][:n]
     save_deck_draft(save, ids, content)
     assert save.deck == ids
 
 
-def test_rascunho_com_13_e_recusado(content, save):
+def test_rascunho_com_9_e_recusado(content, save):
     extra_cat(content, save)
     antes = list(save.deck)
     with pytest.raises(IllegalAction):
-        save_deck_draft(save, [c.id for c in save.cats][:13], content)
+        save_deck_draft(save, [c.id for c in save.cats][:9], content)
     assert save.deck == antes
 
 
@@ -678,13 +687,13 @@ def test_rascunho_com_gato_inexistente_e_recusado(content, save):
         save_deck_draft(save, ["c-999999"], content)
 
 
-def test_set_deck_continua_exigindo_12(content, save):
+def test_set_deck_continua_exigindo_8(content, save):
     with pytest.raises(IllegalAction):
         set_deck(content, save, [c.id for c in save.cats][:5])
     with pytest.raises(IllegalAction):
         set_deck(content, save, [])
-    set_deck(content, save, [c.id for c in save.cats][:12])
-    assert len(save.deck) == 12
+    set_deck(content, save, [c.id for c in save.cats][:8])
+    assert len(save.deck) == 8
 
 
 def test_nova_run_com_rascunho_incompleto_e_recusada(content, save):
@@ -784,6 +793,8 @@ def jogar_run(content, s, seed):
                     break
                 apply_action(d, choose_action(d, d.turn_side, rng))
             run.finish_duel(d)
+        elif run.status == "rest":
+            run.rest_draft()
         elif run.status == "draft":
             run.pick_draft(0)
     raise AssertionError("run nao terminou")

@@ -4,7 +4,8 @@ from __future__ import annotations
 from dataclasses import replace
 from random import Random
 
-from core import RunAftermath, available_cats, create_adoption, new_game
+from core import (RunAftermath, available_cats, can_start_breed, create_adoption,
+                  new_game)
 from core.save import format_cat_id
 from ui import layout_breed as LB, layout_hub as LH, layout_pen as LP
 from ui.breed_controller import NewsController
@@ -15,6 +16,7 @@ from ui.render import UIState
 
 HUB_SCENES = ("menu", "menu_confirmar", "menu_corrompido", "colecao", "colecao_deck",
               "renomear", "resultado", "adocao", "adocao_vazia", "doar_confirmar")
+NOTICE_SCENES = ("aviso_deck",)          # avisos avulsos (fora de ALL_SCENES)
 BREED_SCENES = ("criatorio", "criatorio_casal", "criatorio_recusado", "novidades")
 PEN_SCENES = ("criatorio_hub", "criatorio_hub_ficha", "criatorio_hub_adocao")
 from ui.scenes_eco import ECON_SCENES, default_hour, make_scene as make_eco_scene   # noqa: E402
@@ -73,8 +75,8 @@ def _breed_scene(hub: HubController, ui: UIState, name: str, seed: int) -> None:
     elif name == "criatorio_recusado":
         keep = {males[0].id, females[0].id}
         extra = [c for c in available_cats(save) if c.id not in keep]
-        drop = {c.id for c in extra[11 - 0:]}      # sobram 13 livres: o core recusa
-        save.cats[:] = [c for c in save.cats if c.id not in drop]
+        while extra and can_start_breed(content, save, males[0].id, females[0].id)[0]:
+            save.cats.remove(extra.pop())           # tira livres ate o core recusar o casal
         bc.sel = {"M": males[0].id, "F": females[0].id}
         ui.mouse = LB.action_buttons()["start"].center
     else:
@@ -105,7 +107,7 @@ def _pen_scene(hub: HubController, ui: UIState, name: str, seed: int) -> None:
 
 def make(seed: int, name: str, hora: str | None = None) -> tuple[HubController, UIState]:
     """`hora` ("HH:MM") fixa o relogio do cercado; padrao 12:00 (deterministico)."""
-    if name not in ALL_SCENES:
+    if name not in ALL_SCENES + NOTICE_SCENES:
         raise SystemExit(f"cena desconhecida: {name} (use: {', '.join(ALL_SCENES)})")
     content = load_game_content()
     hub = HubController(content, None, seed, ai_delay=0.0, clock=fixed_clock(hora or default_hour(name)))
@@ -124,6 +126,14 @@ def make(seed: int, name: str, hora: str | None = None) -> tuple[HubController, 
         return hub, ui
     if name in BREED_SCENES:
         _breed_scene(hub, ui, name, seed)
+        return hub, ui
+    if name == "aviso_deck":                     # save antigo: deck de 12 reduzido ao abrir
+        hub.save.deck_trimmed = 4
+        hub.col.complete()
+        hub.col.toast = None
+        hub.enter_pen()
+        hub.warn_trimmed_deck()
+        hub.pen.advance(3.0)
         return hub, ui
     if name == "menu":
         ui.mouse = LH.menu_button(0).center

@@ -112,7 +112,7 @@ def test_continuar_com_save_valido_abre_colecao(content, tmp_path):
     h, _ = hub_com_save(content, tmp_path)
     assert h.can_continue and h.menu_enabled()["continue"]
     entrar_colecao(h)
-    assert h.col.deck_count == 12
+    assert h.col.deck_count == 8
 
 
 def test_novo_jogo_com_save_pede_confirmacao(content, tmp_path):
@@ -321,19 +321,19 @@ def test_falha_de_gravacao_no_fim_da_run_vira_aviso(content, tmp_path):
 def test_clicar_na_linha_desmarca_e_marca_no_deck(content):
     h = hub_grande(content, 14)
     col = h.col
-    assert col.deck_count == 12 and col.deck_text == "Deck 12/12"
+    assert col.deck_count == 8 and col.deck_text == "Deck 8/8"
     cid = col.save.deck[0]
     clicar_linha(h, cid)
-    assert col.deck_count == 11 and col.deck_text == "Deck 11/12" and cid not in col.picked
+    assert col.deck_count == 7 and col.deck_text == "Deck 7/8" and cid not in col.picked
     clicar_linha(h, cid)
-    assert col.deck_count == 12 and cid in col.picked
+    assert col.deck_count == 8 and cid in col.picked
 
 
-def test_deck_cheio_nao_aceita_o_13o_gato(content):
+def test_deck_cheio_nao_aceita_o_9o_gato(content):
     h = hub_grande(content, 14)
     fora = next(c.id for c in h.col.save.cats if c.id not in h.col.picked)
     clicar_linha(h, fora)
-    assert h.col.deck_count == 12 and fora not in h.col.picked
+    assert h.col.deck_count == 8 and fora not in h.col.picked
     assert h.col.toast is not None
 
 
@@ -353,21 +353,21 @@ def test_completar_usa_autofill_deck(content):
         clicar_linha(h, cid)
     esperado = autofill_deck(content, h.col.save, list(h.col.picked))
     h.click(("complete",))
-    assert h.col.picked == esperado and len(esperado) == 12
+    assert h.col.picked == esperado and len(esperado) == 8
     assert set(parcial) <= set(h.col.picked)
     assert h.col.save.deck == esperado
 
 
-def test_iniciar_run_so_com_exatamente_12(content):
+def test_iniciar_run_so_com_exatamente_8(content):
     h = hub_grande(content, 14)
     h.click(("clear",))
-    for r in h.col.rows()[:11]:
+    for r in h.col.rows()[:7]:
         clicar_linha(h, r.cat.id)
-    assert h.col.deck_count == 11 and not h.col.can_start
+    assert h.col.deck_count == 7 and not h.col.can_start
     h.click(("start",))
     _col(h)
     assert h.mode == "colecao" and h.col.toast is not None
-    clicar_linha(h, h.col.rows()[11].cat.id)
+    clicar_linha(h, h.col.rows()[7].cat.id)
     assert h.col.can_start
     h.click(("start",))
     assert h.mode == "run" and h.rc is not None
@@ -406,7 +406,7 @@ def test_deck_parcial_persiste_e_recarrega(content, tmp_path):
     h2 = HubController(content, p, SEED, ai_delay=0.0)
     assert h2.can_continue
     entrar_colecao(h2)
-    assert h2.col.picked == escolhidos and h2.col.deck_text == "Deck 5/12"
+    assert h2.col.picked == escolhidos and h2.col.deck_text == "Deck 5/8"
     assert not h2.col.can_start
 
 
@@ -421,7 +421,7 @@ def test_mudar_deck_grava_o_arquivo_a_cada_clique(content, tmp_path):
     h.click(("clear",))
     assert read_save(p, content).deck == []
     h.click(("complete",))
-    assert len(read_save(p, content).deck) == 12
+    assert len(read_save(p, content).deck) == 8
 
 
 def test_save_com_deck_invalido_ignora_ids_inexistentes_e_repetidos(content):
@@ -675,9 +675,9 @@ def test_rolagem_muda_as_linhas_visiveis_e_clique_acerta_o_gato_certo(content):
         elem = h.hit(LH.row_rect(i).center)
         assert elem == ("row", todas[10 + i])
     alvo = todas[10]
-    antes = alvo in col.picked
+    col.picked.clear()                  # com o deck cheio, marcar mais um seria recusado
     h.click(h.hit(LH.row_rect(0).center))
-    assert (alvo in col.picked) != antes
+    assert alvo in col.picked
 
 
 def test_botoes_de_rolagem_por_hit_test(content):
@@ -761,7 +761,7 @@ def test_abandonar_a_run_mostra_resultado_e_volta_a_colecao(content, tmp_path):
     h.click(h.hit(LH.result_button().center))
     _col(h)
     assert h.mode == "colecao"
-    assert h.col.deck_count == 12
+    assert h.col.deck_count == 8
 
 
 @pytest.mark.parametrize("como", ["enter", "esc"])

@@ -6,7 +6,7 @@ from __future__ import annotations
 import pygame
 
 from core.types import Card, FieldCat
-from ui import font, layout as L, text as T
+from ui import font, layout as L, mania as M, text as T
 from ui.controller import Controller
 from ui.theme import C, H, KEYWORD_COLOR, NATURE_COLOR, W
 
@@ -38,7 +38,9 @@ def hover_elem(ctrl: Controller, mouse: tuple[int, int], dragging: bool = False)
     return None
 
 
-def tooltip_lines(ctrl: Controller, card: Card, fc: FieldCat | None, side: str) -> list[list[Seg]]:
+def tooltip_lines(ctrl: Controller, card: Card, fc: FieldCat | None, side: str,
+                  cost: int | None = None) -> list[list[Seg]]:
+    cost = card.cost if cost is None else cost
     content = ctrl.content
     atk = fc.atk if fc else card.atk
     hp = fc.hp if fc else card.hp
@@ -46,7 +48,7 @@ def tooltip_lines(ctrl: Controller, card: Card, fc: FieldCat | None, side: str) 
     lines: list[list[Seg]] = [[(T.label(card), C["text"])]]
     if card.kind == "effect":
         lines.append([("CARTA DE EFEITO", C["effect"])])
-        lines.append([("Custo ", C["dim"]), (str(card.cost), C["cost"])])
+        lines.append([("Custo ", C["dim"]), (str(cost), C["cost"])])
         lines.append([])
         lines.extend([[("*wrap", s, C["text"])] for s in T.card_sentences(card)])
         if card.text:
@@ -58,7 +60,7 @@ def tooltip_lines(ctrl: Controller, card: Card, fc: FieldCat | None, side: str) 
         lines.append([("Só existe nesta run", C["dim"])])
     if card.cat_name and card.breed_name:
         lines.append([(f"Raça: {card.breed_name}", C["dim"])])
-    lines.append([("Custo ", C["dim"]), (str(card.cost), C["cost"]), ("   ATK ", C["dim"]),
+    lines.append([("Custo ", C["dim"]), (str(cost), C["cost"]), ("   ATK ", C["dim"]),
                   (str(atk), C["buff"] if fc and fc.atk_bonus_turn else C["atk"]),
                   ("   HP ", C["dim"]), (f"{hp}/{hpm}", C["hp"])])
     if fc is not None and fc.atk_bonus_turn:
@@ -76,16 +78,20 @@ def tooltip_lines(ctrl: Controller, card: Card, fc: FieldCat | None, side: str) 
         lines.append([("IV ATK ", C["atk"]), ("*stars", card.iv_atk), (f" {card.iv_atk}/5", C["dim"])])
         lines.append([("IV HP  ", C["hp"]), ("*stars", card.iv_hp), (f" {card.iv_hp}/5", C["dim"])])
     if card.kind == "special":
-        lines.append([])
         sentences = T.card_sentences(card)
         if sentences:
+            lines.append([])
             lines.append([("Ao entrar:", C["special"])])
             lines.extend([[("*wrap", s, C["text"])] for s in sentences])
-        else:
-            lines.append([("Sem efeito ao entrar", C["dim"])])
     if card.text:
         lines.append([])
         lines.append([("*wrap", card.text, C["dim"])])
+    if card.mania:
+        lines.append([])
+        lines.append([("*icon", card.mania), ("Mania: " + M.name(content, card.mania), M.color(card.mania))])
+        lines.append([("*wrap", M.text(content, card.mania), C["text"])])
+    if fc is not None:
+        lines.extend([[("*wrap", s, c)] for s, c in _mania_state(fc)])
     kws = fc.keywords if fc else card.keywords
     for k in kws:
         nome, texto = ctrl.keyword_text(k)
@@ -102,6 +108,25 @@ def tooltip_lines(ctrl: Controller, card: Card, fc: FieldCat | None, side: str) 
             lines.append([])
             lines.append([("*wrap", txt, C["ready"] if key == "ready" else C["warn"])])
     return lines
+
+
+def _mania_state(fc: FieldCat) -> list[tuple[str, tuple]]:
+    """Estados de mania do gato em campo (so o que o `core` ja marcou no FieldCat)."""
+    out: list[tuple[str, tuple]] = []
+    if fc.boxed:
+        out.append(("Na caixa: não pode ser alvo", C["box"]))
+    if fc.asleep:
+        out.append(("Dormindo neste turno", C["warn"]))
+    elif fc.nap_bonus_ready:
+        out.append(("Acordado: bônus no próximo ataque", C["good"]))
+    if fc.card.mania == "sete-vidas" and fc.revives_used:
+        out.append(("Sete vidas já usado", C["dim"]))
+    if fc.pos_atk or fc.pos_hp:
+        gains = [f"+{v} {s}" for v, s in ((fc.pos_atk, "ATK"), (fc.pos_hp, "HP")) if v]
+        out.append((f"{' e '.join(gains)} pela posição", C["buff"]))
+    if fc.zoom_atk:
+        out.append((f"+{fc.zoom_atk} ATK dos Zoomies", C["buff"]))
+    return out
 
 
 def leader_tooltip(ctrl: Controller, side: str) -> list[list[Seg]] | None:
@@ -158,7 +183,7 @@ def lines_for(ctrl: Controller, elem: tuple) -> tuple[list[list[Seg]], str, pyga
         if elem[1] >= len(sh.me.hand):
             return None
         card = sh.me.hand[elem[1]]
-        raw = tooltip_lines(ctrl, card, None, "player")
+        raw = tooltip_lines(ctrl, card, None, "player", ctrl.hand_cost(card))
         return wrap_lines(raw), "player", L.hand_hit_rect(elem[1], len(sh.me.hand))
     if elem[0] == "slot":
         fc = T.side_view(sh, elem[1]).field[elem[2]]

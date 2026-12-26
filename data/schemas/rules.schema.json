@@ -31,6 +31,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "second_player_energy_start": {
+          "type": "integer",
+          "minimum": 1
+        },
         "first_player_energy_start": {
           "type": "integer",
           "minimum": 1
@@ -87,6 +91,10 @@
           "minimum": 1
         },
         "atk_iv_divisor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hp_iv_divisor": {
           "type": "integer",
           "minimum": 1
         }
@@ -526,6 +534,76 @@
           }
         }
       }
+    },
+    "manias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "per_cat",
+        "mother_chance",
+        "father_chance",
+        "new_chance"
+      ],
+      "properties": {
+        "per_cat": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mother_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "father_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "new_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "run_hp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rest_heal",
+        "leader_hp"
+      ],
+      "properties": {
+        "rest_heal": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "leader_hp": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "player_deck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cats",
+        "tricks"
+      ],
+      "properties": {
+        "cats": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tricks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          }
+        }
+      }
     }
   },
   "required": [
@@ -538,7 +616,8 @@
     "meta",
     "adoption",
     "economy",
-    "prestige"
+    "prestige",
+    "run_hp"
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",

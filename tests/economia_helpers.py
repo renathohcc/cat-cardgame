@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 from random import Random
 
-from core import Cat, SaveData, available_cats, load_content, new_run, new_run_from_save
+from core import (Cat, SaveData, available_cats, load_content, new_run, new_run_from_save,
+                  player_deck_size)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -24,12 +25,18 @@ def content():
     return _CONTENT
 
 
+def mania_of(c, i: int) -> str:
+    """Mania deterministica para gatos montados a mao (obrigatoria no save v3)."""
+    ids = list(c.manias)
+    return ids[i % len(ids)]
+
+
 def cid(n: int) -> str:
     return f"c-{n:06d}"
 
 
 def build(c, n: int = 16, breeds_n: int = 1, ivs: tuple[int, int] = (3, 3)) -> SaveData:
-    """n adultos: impares = machos, pares = femeas. Deck = os 12 primeiros.
+    """n adultos: impares = machos, pares = femeas. Deck = os 8 primeiros (rules.player_deck.cats).
     `breeds_n` limita quantas racas distintas aparecem (1 = todos da mesma raca)."""
     breeds = list(c.breeds)[:breeds_n]
     natures = list(c.natures)
@@ -37,19 +44,19 @@ def build(c, n: int = 16, breeds_n: int = 1, ivs: tuple[int, int] = (3, 3)) -> S
     for i in range(1, n + 1):
         s.cats.append(Cat(id=cid(i), breed=breeds[i % len(breeds)],
                           sex="M" if i % 2 else "F", nature=natures[i % len(natures)],
-                          iv_atk=ivs[0], iv_hp=ivs[1]))
+                          iv_atk=ivs[0], iv_hp=ivs[1], mania=mania_of(c, i)))
     s.next_cat_id = n + 1
-    s.deck = [x.id for x in s.cats][:12]
+    s.deck = [x.id for x in s.cats][:player_deck_size(c)]
     return s
 
 
 def finished_run(c, save: SaveData, wins: dict[str, int] | None = None,
                  result: str = "derrota", nodes: int | None = None, league: int | None = None):
     """Run no estado `finished` com os contadores pedidos (so atributos publicos)."""
-    if len(save.deck) == c.rules["duel"]["deck_size"]:
+    if len(save.deck) == player_deck_size(c):
         run = new_run_from_save(c, save, Random(0))
-    else:   # deck incompleto (pais em breed): joga com os 12 primeiros disponiveis
-        run = new_run(c, Random(0), available_cats(save)[:c.rules["duel"]["deck_size"]])
+    else:   # deck incompleto (pais em breed): joga com os primeiros disponiveis
+        run = new_run(c, Random(0), available_cats(save)[:player_deck_size(c)])
     run.wins = dict(wins or {})
     run.nodes_cleared = sum(run.wins.values()) if nodes is None else nodes
     run.status, run.result = "finished", result
@@ -66,7 +73,7 @@ def new_cat(save: SaveData, **kw) -> Cat:
     """Gato novo com id reservado (nao entra em save.cats)."""
     cat = Cat(id=cid(save.next_cat_id), **{"breed": next(iter(content().breeds)),
               "sex": "M", "nature": next(iter(content().natures)), "iv_atk": 3,
-              "iv_hp": 3, **kw})
+              "iv_hp": 3, "mania": mania_of(content(), save.next_cat_id), **kw})
     save.next_cat_id += 1
     return cat
 

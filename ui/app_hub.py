@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -150,4 +151,7 @@ async def _run(seed: int, save_path: Path | str | None, scene: str | None, hora:
         disp.render(canvas)
         pygame.display.flip()
         await asyncio.sleep(0)
+    hub.shutdown()                                   # run em andamento = abandonada; grava o save
+    if sys.platform == "emscripten":
+        await asyncio.sleep(1.5)                     # build/web copia o save ao localStorage a cada 1 s
     pygame.quit()

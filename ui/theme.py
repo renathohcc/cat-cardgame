@@ -88,6 +88,23 @@ ART_BG = {"card": (38, 44, 68), "enemy": (60, 42, 52), "special": (54, 48, 32), 
 
 NATURE_COLOR = {"calmo": (120, 190, 255), "bravo": (255, 150, 90), "agitado": (255, 100, 160)}
 
+# Manias: cor do azulejo do icone e do destaque (C["mania"] = sem cor propria)
+C["mania"] = (200, 200, 214)
+C["box"] = (196, 146, 86)           # Fa de caixa
+MANIA_COLOR = {
+    "derruba-copos": (120, 200, 230), "carente": (255, 130, 170), "antissocial": (170, 176, 196),
+    "dorminhoco": (150, 150, 240), "ladrao-de-sache": (240, 170, 80), "ciumento": (150, 214, 90),
+    "sete-vidas": (240, 110, 100), "zoomies": (255, 220, 80), "amassa-paozinho": (236, 188, 140),
+    "territorial": (214, 120, 220), "fa-de-caixa": (196, 146, 86), "miado-das-tres": (110, 210, 190),
+}
+
+# Coleiras: cor do icone provisorio e do destaque
+COLLAR_COLOR = {
+    "guizo": (240, 200, 70), "tachinhas": (170, 180, 196), "plaquinha-de-prata": (200, 212, 228),
+    "lacinho": (255, 120, 170), "cone-da-vergonha": (170, 214, 232), "antipulgas": (110, 214, 130),
+    "peitoral": (206, 140, 90), "coleira-neon": (80, 240, 220),
+}
+
 # Mini-run: cor, nome curto e nome longo de cada tipo de no
 NODE_COLOR = {"batalha": (230, 96, 90), "elite": (190, 110, 255),
               "descanso": (96, 220, 140), "chefe": (255, 214, 64)}

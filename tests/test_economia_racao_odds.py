@@ -2,7 +2,8 @@
 
 Fonte: especificacao 10a, secoes 4 (racao) e 5 (previa de odds).
 Racao Fofa: mutacao 7% -> 15%. Veloz: breed termina 1 run antes (minimo 1).
-Escolha: 1 IV (ATK ou HP) de um dos pais fixado na ninhada inteira, sem mutacao nele.
+Escolha (E1.3, decisao D3): a ninhada inteira herda a mania do pai escolhido; os IVs seguem o
+sorteio normal. Heranca de mania sem Escolha: 45% mae, 45% pai, 10% uma entre todas.
 
 Estatistica: cada cenario sorteia N ninhadas com seed fixa e compara a frequencia de cada
 resultado com `breed_odds` (que e exata). Tolerancia: 4,5 desvios-padrao binomiais
@@ -20,13 +21,14 @@ from random import Random
 
 import pytest
 
-from core import (Cat, IvChoice, SaveData, advance_after_run, breed_odds, breeding_status,
+from core import (Cat, ParentChoice, SaveData, advance_after_run, breed_odds, breeding_status,
                   buy_ration, cancel_breed, can_start_breed, initial_runs, iv_distribution,
                   rations_catalog, save_to_dict, start_breed, update_prestige)
 from core.types import IllegalAction
 from economia_helpers import build, cid, content as _content, set_strong_breeds
 
 M, F = cid(1), cid(2)
+MANIA_PAI, MANIA_MAE = "carente", "territorial"
 N_NINHADAS = 5000
 
 
@@ -189,22 +191,23 @@ def test_racao_escolha_exige_a_escolha_do_iv(c, save):
 def test_escolha_de_iv_com_outra_racao_ou_sem_racao_e_recusada(c, save):
     save.rations["racao-fofa"] = 1
     for r in ("racao-fofa", None):
-        ok, _ = can_start_breed(c, save, M, F, ration=r, choice=IvChoice("atk", "father"))
+        ok, _ = can_start_breed(c, save, M, F, ration=r, choice=ParentChoice("father"))
         assert not ok
 
 
-@pytest.mark.parametrize("stat, parent", [("def", "father"), ("atk", "avo"), ("", "mother")])
-def test_iv_choice_invalida_e_recusada(stat, parent):
+@pytest.mark.parametrize("parent", ["avo", "", "pai"])
+def test_escolha_de_pai_invalida_e_recusada(parent):
     with pytest.raises(IllegalAction):
-        IvChoice(stat, parent)
+        ParentChoice(parent)
 
 
-def test_racao_escolha_grava_a_escolha_no_casal(c, save):
+@pytest.mark.parametrize("parent", ["father", "mother"])
+def test_racao_escolha_grava_a_escolha_no_casal(c, save, parent):
     save.rations["racao-escolha"] = 1
-    start_breed(c, save, M, F, ration="racao-escolha", choice=IvChoice("hp", "mother"))
+    start_breed(c, save, M, F, ration="racao-escolha", choice=ParentChoice(parent))
     assert save.breeding[0]["ration"] == "racao-escolha"
-    assert save.breeding[0]["ration_choice"] == {"stat": "hp", "parent": "mother"}
-    assert breeding_status(save, c)[0]["choice"] == IvChoice("hp", "mother")
+    assert save.breeding[0]["ration_choice"] == {"parent": parent}
+    assert breeding_status(save, c)[0]["choice"] == ParentChoice(parent)
 
 
 # ------------------------------------------------------------ Veloz
@@ -244,8 +247,10 @@ def test_veloz_nao_conta_run_sem_no_vencido(c, save):
 # ------------------------------------------------------------ amostragem
 def _pais(c, pai_iv=(2, 5), mae_iv=(4, 1)):
     b = list(c.breeds)
-    pai = Cat(id=M, breed=b[0], sex="M", nature="calmo", iv_atk=pai_iv[0], iv_hp=pai_iv[1])
-    mae = Cat(id=F, breed=b[1], sex="F", nature="bravo", iv_atk=mae_iv[0], iv_hp=mae_iv[1])
+    pai = Cat(id=M, breed=b[0], sex="M", nature="calmo", iv_atk=pai_iv[0], iv_hp=pai_iv[1],
+              mania=MANIA_PAI)
+    mae = Cat(id=F, breed=b[1], sex="F", nature="bravo", iv_atk=mae_iv[0], iv_hp=mae_iv[1],
+              mania=MANIA_MAE)
     return pai, mae
 
 
@@ -265,7 +270,7 @@ def sortear(c, pai_iv, mae_iv, ration, choice, seed, n=N_NINHADAS):
         s = _save_pais(pai, mae)
         s.breeding = [{"male": M, "female": F, "runs_left": 1, "ration": ration,
                        "ration_choice": None if choice is None
-                       else {"stat": choice.stat, "parent": choice.parent}}]
+                       else {"parent": choice.parent}}]
         nascidos = advance_after_run(c, s, rng, 1).born
         tamanhos[len(nascidos)] += 1
         filhotes += nascidos
@@ -276,10 +281,10 @@ CENARIOS = {
     "sem-racao": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration=None, choice=None),
     "fofa": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration="racao-fofa", choice=None),
     "veloz": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration="racao-veloz", choice=None),
-    "escolha-atk-pai": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration="racao-escolha",
-                            choice=IvChoice("atk", "father")),
-    "escolha-hp-mae": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration="racao-escolha",
-                           choice=IvChoice("hp", "mother")),
+    "escolha-pai": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration="racao-escolha",
+                        choice=ParentChoice("father")),
+    "escolha-mae": dict(pai_iv=(2, 5), mae_iv=(4, 1), ration="racao-escolha",
+                        choice=ParentChoice("mother")),
     "teto-5-fofa": dict(pai_iv=(5, 4), mae_iv=(4, 5), ration="racao-fofa", choice=None),
     "teto-5-sem-racao": dict(pai_iv=(5, 5), mae_iv=(5, 4), ration=None, choice=None),
     "pais-iguais": dict(pai_iv=(3, 3), mae_iv=(3, 3), ration=None, choice=None),
@@ -326,7 +331,7 @@ def confere(freq: Counter, probs: dict, n: int) -> None:
 
 
 ATRIBUTOS = [("breed", "breed"), ("iv_atk", "iv_atk"), ("iv_hp", "iv_hp"), ("sex", "sex"),
-             ("nature", "nature")]
+             ("nature", "nature"), ("mania", "mania")]
 
 
 @pytest.mark.parametrize("nome", list(CENARIOS))
@@ -382,12 +387,22 @@ def test_odds_com_veloz_mostram_1_run_e_mantem_mutacao_de_7(c):
     assert o.mutation == pytest.approx(0.07)
 
 
-def test_odds_com_escolha_fixam_o_iv_com_100_por_cento_e_o_outro_segue_normal(c):
-    o = odds_do(c, "escolha-atk-pai")
-    assert o.iv_atk == {2: 1.0} and o.fixed == {"atk": 2, "hp": None}
-    assert o.iv_hp == pytest.approx({1: 0.465, 2: 0.035, 5: 0.5})
-    o2 = odds_do(c, "escolha-hp-mae")
-    assert o2.iv_hp == {1: 1.0} and o2.fixed == {"atk": None, "hp": 1}
+@pytest.mark.parametrize("nome, mania", [("escolha-pai", MANIA_PAI), ("escolha-mae", MANIA_MAE)])
+def test_odds_com_escolha_fixam_a_mania_e_os_ivs_seguem_o_sorteio_normal(c, nome, mania):
+    o, base = odds_do(c, nome), odds_do(c, "sem-racao")
+    assert o.mania == {mania: 1.0}
+    assert o.fixed == {"atk": None, "hp": None}
+    assert (o.iv_atk, o.iv_hp) == (base.iv_atk, base.iv_hp)
+    assert o.mutation == pytest.approx(0.07)
+
+
+def test_odds_da_mania_sem_racao_sao_45_mae_45_pai_e_10_entre_todas(c):
+    o = odds_do(c, "sem-racao")
+    nova = 0.10 / len(c.manias)
+    esperado = {m: nova for m in c.manias}
+    esperado[MANIA_PAI] += 0.45
+    esperado[MANIA_MAE] += 0.45
+    assert o.mania == pytest.approx(esperado)
 
 
 def test_odds_no_teto_5_a_mutacao_nao_passa_de_5(c):
@@ -396,12 +411,6 @@ def test_odds_no_teto_5_a_mutacao_nao_passa_de_5(c):
     assert o.iv_atk == pytest.approx({4: 0.425, 5: 0.575})
     o2 = odds_do(c, "teto-5-sem-racao")                   # ATK 5 e 5
     assert o2.iv_atk == pytest.approx({5: 1.0})
-
-
-def test_escolha_no_pai_com_iv_5_continua_5(c):
-    pai, mae = _pais(c, (5, 5), (1, 1))
-    o = breed_odds(c, _save_pais(pai, mae), M, F, "racao-escolha", IvChoice("atk", "father"))
-    assert o.iv_atk == {5: 1.0}
 
 
 def test_nenhum_filhote_passa_do_teto_5_em_nenhum_cenario(c):
@@ -413,7 +422,7 @@ def test_nenhum_filhote_passa_do_teto_5_em_nenhum_cenario(c):
 @pytest.mark.parametrize("nome", list(CENARIOS))
 def test_todas_as_distribuicoes_das_odds_somam_1(c, nome):
     o = odds_do(c, nome)
-    for dist in (o.breed, o.iv_atk, o.iv_hp, o.sex, o.nature, o.litter):
+    for dist in (o.breed, o.iv_atk, o.iv_hp, o.sex, o.nature, o.litter, o.mania):
         assert sum(dist.values()) == pytest.approx(1.0, abs=1e-12)
         assert all(0 < p <= 1 for p in dist.values())
 
@@ -453,7 +462,7 @@ def test_breed_odds_valida_a_escolha_como_o_start_breed(c, save):
     with pytest.raises(IllegalAction):
         breed_odds(c, save, M, F, "racao-escolha")
     with pytest.raises(IllegalAction):
-        breed_odds(c, save, M, F, "racao-fofa", IvChoice("atk", "father"))
+        breed_odds(c, save, M, F, "racao-fofa", ParentChoice("father"))
 
 
 def test_runs_left_da_previa_acompanha_o_casal_ja_aberto(c, save):
@@ -465,15 +474,15 @@ def test_runs_left_da_previa_acompanha_o_casal_ja_aberto(c, save):
 
 
 # ------------------------------------------------------------ Escolha: heranca na ninhada toda
-@pytest.mark.parametrize("nome, atributo, esperado", [("escolha-atk-pai", "iv_atk", 2),
-                                                       ("escolha-hp-mae", "iv_hp", 1)])
-def test_escolha_fixa_o_iv_em_toda_a_ninhada_sem_nenhuma_mutacao(nome, atributo, esperado):
+@pytest.mark.parametrize("nome, mania", [("escolha-pai", MANIA_PAI), ("escolha-mae", MANIA_MAE)])
+def test_escolha_fixa_a_mania_do_pai_escolhido_em_toda_a_ninhada(nome, mania):
     filhotes, _ = amostra(nome)
     assert len(filhotes) > 8000
-    assert {getattr(k, atributo) for k in filhotes} == {esperado}
+    assert {k.mania for k in filhotes} == {mania}
 
 
-def test_escolha_nao_afeta_o_outro_iv(c):
-    filhotes, _ = amostra("escolha-atk-pai")
-    freq = Counter(k.iv_hp for k in filhotes)
-    confere(freq, {1: 0.465, 2: 0.035, 5: 0.5}, len(filhotes))
+def test_escolha_nao_fixa_nenhum_iv(c):
+    filhotes, _ = amostra("escolha-pai")
+    confere(Counter(k.iv_atk for k in filhotes), {2: 0.465, 3: 0.035, 4: 0.465, 5: 0.035},
+            len(filhotes))
+    confere(Counter(k.iv_hp for k in filhotes), {1: 0.465, 2: 0.035, 5: 0.5}, len(filhotes))

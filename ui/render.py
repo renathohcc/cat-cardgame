@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 import pygame
 
 from core.types import Card, FieldCat
-from ui import anim, icons, sprites, font, skin, layout as L, text as T, timing as timing_mod, tooltip as TIP
+from ui import collar_icons as CI
+from ui import anim, icons, mania as M, sprites, font, skin, layout as L, text as T, timing as timing_mod, tooltip as TIP
 from ui.controller import Controller
 from ui.theme import (
     ART_BG, BREED_COLOR, C, DEFAULT_BREED_COLOR, EFFECT_BADGE, H, KEYWORD_BADGE, KEYWORD_COLOR,
@@ -106,9 +107,9 @@ def fit_scale(txt: str, max_w: int, top: int = 1) -> int:
 
 def text_fit(surf: pygame.Surface, txt: str, cx: int, y: int, color, max_w: int,
              align: str = "center", top: int = 1) -> None:
-    """Texto na maior escala que cabe (se nem a 1 cabe, corta com '.'). `y` = topo das maiusculas."""
+    """Texto na maior escala que cabe (se nem a 1 cabe, estreita; nunca corta). `y` = topo das maiusculas."""
     sc = fit_scale(txt, max_w, top)
-    font.draw(surf, font.fit(txt, max_w, sc), cx, y, color, sc, align)
+    font.draw_box(surf, txt, cx, y, color, max_w, 1, sc, align)
 
 
 def mix_c(a, b, k: float) -> tuple[int, int, int]:
@@ -237,7 +238,10 @@ def _card_frame(surf: pygame.Surface, r: pygame.Rect, bg_key: str, body, band, n
     pygame.draw.rect(surf, ART_BG[bg_key], art)
     strip = pygame.Rect(r.x + 1, r.y + 1 + ART, r.w - 2, r.h - 2 - ART)
     pygame.draw.rect(surf, band, strip)
-    text_fit(surf, name, strip.centerx, strip.y + (strip.h - font.CAP_H * 2) // 2, DARK, strip.w - 8)
+    lines = font.box_lines(name, strip.w - 4, 2)          # nome longo: duas linhas na faixa
+    top = strip.y + (strip.h - font.CAP_H * 2) // 2 if len(lines) == 1 else strip.y + 2
+    for k, ln in enumerate(lines):
+        font.draw_box(surf, ln, strip.centerx, top + k * 12, DARK, strip.w - 4, align="center")
     return art
 
 
@@ -249,7 +253,14 @@ def _blit_art(surf: pygame.Surface, art: pygame.Rect, kind: str, name: str | Non
     return True
 
 
-def draw_effect_card(surf: pygame.Surface, r: pygame.Rect, card: Card, *, enemy: bool = False) -> None:
+def cost_gem(surf: pygame.Surface, x: int, y: int, card: Card, cost: int | None) -> None:
+    """Gema de custo; `cost` = custo efetivo do core (verde quando esta mais barato)."""
+    value = card.cost if cost is None else cost
+    gem(surf, x, y, C["hp"] if value < card.cost else C["cost"], str(value))
+
+
+def draw_effect_card(surf: pygame.Surface, r: pygame.Rect, card: Card, *, enemy: bool = False,
+                     cost: int | None = None) -> None:
     art = _card_frame(surf, r, "effect", C["effect_bg"], C["effect"], card.name)
     if not _blit_art(surf, art, "effect", card.ref):
         _placeholder_art(surf, art, "effect", C["effect"])
@@ -258,17 +269,17 @@ def draw_effect_card(surf: pygame.Surface, r: pygame.Rect, card: Card, *, enemy:
     pill(surf, pr, 190)
     font.draw(surf, "EFEITO", pr.centerx, pr.y + 3, C["effect"], 1, "center")
     draw_badges(surf, art, effect_badges(card))
-    gem(surf, r.x + 16, r.y + 16, C["cost"], str(card.cost))
+    cost_gem(surf, r.x + 16, r.y + 16, card, cost)
     border(surf, r, C["effect"], 1)
 
 
 def draw_card(surf: pygame.Surface, r: pygame.Rect, card: Card, atk: int, hp: int, hp_max: int,
               keywords: tuple[str, ...], *, enemy: bool = False, show_max: bool = True,
-              atk_bonus: int = 0) -> None:
+              atk_bonus: int = 0, cost: int | None = None) -> None:
     """Carta limpa: arte 96x96 inteira, faixa do nome, gemas de custo/ATK/HP e badges de keyword.
     O resto (natureza, sexo, IV, textos) fica no tooltip."""
     if card.kind == "effect":
-        draw_effect_card(surf, r, card, enemy=enemy)
+        draw_effect_card(surf, r, card, enemy=enemy, cost=cost)
         return
     special = card.kind == "special"
     body = C["special_bg"] if special else (C["card_enemy"] if enemy else C["card"])
@@ -281,8 +292,10 @@ def draw_card(surf: pygame.Surface, r: pygame.Rect, card: Card, atk: int, hp: in
     if special and card.actions:
         badges = effect_badges(card)[:1] + badges
     draw_badges(surf, art, badges)
-    gem(surf, r.x + 16, r.y + 16, C["cost"], str(card.cost))
+    cost_gem(surf, r.x + 16, r.y + 16, card, cost)
     ay = art.bottom - 15
+    if card.mania:
+        mania_badge(surf, r.centerx, ay, card.mania)
     if atk_bonus > 0:                # buff temporario de ATK: destaque dourado + seta
         gem(surf, r.x + 16, ay, C["buff"], str(atk), DARK)
         for k in range(4):
@@ -294,6 +307,26 @@ def draw_card(surf: pygame.Surface, r: pygame.Rect, card: Card, atk: int, hp: in
     gem(surf, r.right - 17, ay, (170, 120, 40) if hurt else C["hp"], str(hp),
         (255, 230, 120) if hurt else (255, 255, 255))
     border(surf, r, C["special"] if special else C["card_edge"], 1)
+
+
+def mania_badge(surf: pygame.Surface, cx: int, cy: int, mania: str) -> None:
+    """Mania do gato: entre as gemas de ATK e HP, com moldura clara (as keywords ficam na lateral)."""
+    box = pygame.Rect(0, 0, BADGE, BADGE)
+    box.center = (cx, cy)
+    pygame.draw.rect(surf, DARK, box.inflate(2, 2), border_radius=6)
+    pygame.draw.rect(surf, (255, 255, 255), box, 1, border_radius=5)
+    M.draw_icon(surf, mania, box.center)
+
+
+def draw_box_overlay(surf: pygame.Surface, r: pygame.Rect) -> None:
+    """Fa de caixa: abas de papelao em volta da arte."""
+    col = C["box"]
+    border(surf, r.inflate(2, 2), col, 4)
+    for side in (-1, 1):
+        x = r.left if side < 0 else r.right - 1
+        pts = [(x, r.y + 44), (x - side * 22, r.y + 36), (x - side * 22, r.y + 46), (x, r.y + 56)]
+        pygame.draw.polygon(surf, col, pts)
+        pygame.draw.polygon(surf, DARK, pts, 1)
 
 
 # ------------------------------------------------------------------ campo
@@ -333,10 +366,16 @@ def draw_field_cat(surf: pygame.Surface, ctrl: Controller, side: str, n: int, ui
     draw_card(surf, r, fc.card, fc.atk, fc.hp, fc.hp_max, fc.keywords, enemy=side == "enemy",
               atk_bonus=fc.atk_bonus_turn)
     status, _ = ctrl.cat_status(side, fc)
-    if status in ("spent", "new", "wait"):
+    if fc.boxed:
+        draw_box_overlay(surf, r)
+        _state_pill(surf, r, "NA CAIXA", C["box"])
+    elif fc.asleep:
+        tint(surf, r, DARK, 130)
+        _state_pill(surf, r, "DORMINDO", M.color("dorminhoco"))
+    elif status in ("spent", "new", "wait"):
         tint(surf, r, DARK, 130)
         _state_pill(surf, r, {"spent": "JÁ ATACOU", "new": "ENTROU", "wait": "AGUARDA"}[status], C["dim"])
-    if "provocar" in fc.keywords:
+    if "provocar" in fc.keywords and not fc.boxed:
         border(surf, r, C["taunt"], 2)
     if status == "ready" and side == "player":
         border(surf, r.inflate(4, 4), C["ready"], 2)
@@ -403,7 +442,7 @@ def draw_leader_portrait(surf: pygame.Surface, ctrl: Controller, side: str, r: p
 def draw_taunt_mark(surf: pygame.Surface, ctrl: Controller, side: str) -> None:
     """Escudo de Provocar ao lado da placa: o Lider esta protegido por um gato com Provocar."""
     sv = T.side_view(ctrl.shown, side)
-    if not any(fc is not None and "provocar" in fc.keywords for fc in sv.field):
+    if not any(fc is not None and "provocar" in fc.keywords and not fc.boxed for fc in sv.field):
         return
     r = L.leader_taunt_rect(side)
     pill(surf, r, 200)
@@ -462,20 +501,22 @@ def draw_leader(surf: pygame.Surface, ctrl: Controller, side: str, ui: UIState) 
         tag = _TIPO_TAG.get(person.get("tipo", "")) if person else None
         if sub and sub.startswith("Regra: "):
             sub = sub[7:]
-        rows = 1 + (1 if tag else 0) + (1 if sub else 0)
-        y0 = name_r.y + (name_r.h - (rows * 16 - 4)) // 2
-        shade = pygame.Rect(name_r.x + 4, y0 - 3, name_r.w - 4, rows * 16 + 2)
+        subs = font.box_lines(sub, name_r.w - 8, 2) if sub else []
+        row = 14 if len(subs) > 1 else 16
+        height = row * (1 + (1 if tag else 0)) + (12 * len(subs) + 4 if subs else 0) - 4
+        y0 = name_r.y + (name_r.h - height) // 2
+        shade = pygame.Rect(name_r.x + 4, y0 - 2, name_r.w - 4, height + 4)
         pill(surf, shade, 120)
         text_fit(surf, title, name_r.right - 4, y0, (255, 255, 255), name_r.w - 6, "right")
-        y = y0 + 16
+        y = y0 + row
         if tag:
             chip = pygame.Rect(0, 0, font.width(tag) + 12, font.CAP_H + 5)
             chip.topright = (name_r.right - 4, y - 2)
             pygame.draw.rect(surf, C["warn"], chip, border_radius=3)
             font.draw(surf, tag, chip.centerx, chip.y + 3, DARK, 1, "center")
-            y += 16
-        if sub:
-            font.draw(surf, font.fit(sub, name_r.w - 16), name_r.right - 4, y, sub_col, 1, "right")
+            y += row
+        for k, ln in enumerate(subs):
+            font.draw_box(surf, ln, name_r.right - 4, y + k * 12, sub_col, name_r.w - 8, align="right")
     hp = L.leader_hp_rect(side)                          # HP na gema pintada (40x40)
     low = bool(sv.leader_hp_max) and sv.leader_hp / sv.leader_hp_max <= 0.25
     if not skin.blit(surf, "hp_lider", hp.topleft):
@@ -562,7 +603,8 @@ def draw_log(surf: pygame.Surface, ctrl: Controller) -> None:
         ico = icons.get(icon) if icon else None
         if ico is not None:
             surf.blit(ico, (r.x + 6, y - 3))
-        font.draw(surf, ln, r.x + 8 + (LOG_ICON_W if indent else 0), y, col)
+        x = r.x + 8 + (LOG_ICON_W if indent else 0)
+        font.draw_box(surf, ln, x, y, col, r.right - 2 - x)      # palavra longa (nome de mania) estreita
 
 
 def draw_pass_button(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
@@ -596,6 +638,17 @@ def draw_pass_button(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> Non
         font.draw(surf, "FIM DE TURNO", r.centerx, r.centery - font.CAP_H // 2 - 4, col, 1, "center")
         sub, sub_col = ("SEM JOGADAS", C["ready"]) if calm else ("[E / ESPAÇO]", (200, 235, 210))
         font.draw(surf, sub, r.centerx, r.centery + 8, sub_col, 1, "center")
+
+
+def draw_collars(surf: pygame.Surface, ctrl: Controller, ui: UIState):
+    """Coleiras do jogador na lateral direita; devolve (id, area) sob o mouse."""
+    ids = ctrl.shown.me.collars
+    if not ids:
+        return None
+    r = L.collars_rect()
+    draw_panel_box(surf, r)
+    font.draw(surf, "COLEIRAS", r.centerx, r.y + 6, C["dim"], 1, "center")
+    return CI.draw_strip(surf, ids, r.x + 13, r.y + 22, ui.mouse, cols=4, pitch=34)
 
 
 # ------------------------------------------------------------------ energia e mensagens
@@ -650,11 +703,14 @@ def draw_toast(surf: pygame.Surface, ctrl: Controller) -> None:
         return
     fill, col = {"error": ((100, 36, 40), (255, 190, 190)), "warn": ((110, 84, 20), (255, 230, 150)),
                  "info": ((36, 64, 100), (200, 225, 255))}[t.kind]
-    txt = font.fit(t.text, L.MAIN_W - 40)
-    r = L.toast_rect(font.width(txt) + 32)
+    lines = font.box_lines(t.text, L.MAIN_W - 40, 2)
+    r = L.toast_rect(min(L.MAIN_W - 40, max(font.width(ln) for ln in lines)) + 32)
+    r = r.inflate(0, 13 * (len(lines) - 1))
     pygame.draw.rect(surf, fill, r, border_radius=6)
     pygame.draw.rect(surf, col, r, 2, border_radius=6)
-    font.draw(surf, txt, r.centerx, r.centery - font.CAP_H // 2, col, 1, "center")
+    for k, ln in enumerate(lines):
+        font.draw_box(surf, ln, r.centerx, r.centery - font.CAP_H // 2 + 13 * k - 6 * (len(lines) - 1), col,
+                      L.MAIN_W - 40, align="center")
 
 
 # ------------------------------------------------------------------ tooltip
@@ -676,7 +732,10 @@ def draw_tooltip(surf: pygame.Surface, ctrl: Controller, elem: tuple) -> None:
             y += TIP.TITLE_H
             continue
         for seg in segs:
-            if seg[0] == "*stars":
+            if seg[0] == "*icon":
+                surf.blit(M.icon(seg[1]), (x, y - 3))
+                x += M.SIZE + 4
+            elif seg[0] == "*stars":
                 x += stars_big(surf, x, y, seg[1], 2) + 6
             else:
                 font.draw(surf, seg[0], x, y, seg[1])
@@ -720,7 +779,7 @@ def draw_final(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
     font.draw(surf, "VITÓRIA!" if win else "DERROTA", p.centerx, p.y + 20,
               C["good"] if win else C["bad"], 3, "center")
     y = p.y + 72
-    for ln in ctrl.summary():
+    for ln in ctrl.summary_lines():
         for sub in font.wrap(ln, p.w - 48):
             font.draw(surf, sub, p.centerx, y, C["text"], 1, "center")
             y += 16
@@ -746,9 +805,9 @@ def draw_final(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
         hot = r.collidepoint(ui.mouse)
         pygame.draw.rect(surf, C["button_hot"] if hot else C["button"], r, border_radius=8)
         border(surf, r, (255, 255, 255), 2)
-        txt = "JOGAR DE NOVO" if name == "again" else f"REPETIR SEED {ctrl.seed}"
+        txt = "JOGAR DE NOVO" if name == "again" else "REPETIR PARTIDA"
         text_fit(surf, txt, r.centerx, r.centery - font.CAP_H // 2, (255, 255, 255), r.w - 12)
-    font.draw(surf, "Enter: jogar de novo   R: repetir seed", p.centerx, p.bottom - 90, C["dim"], 1, "center")
+    font.draw(surf, "Enter: jogar de novo   R: repetir partida", p.centerx, p.bottom - 90, C["dim"], 1, "center")
 
 
 # ------------------------------------------------------------------ quadro completo
@@ -804,16 +863,19 @@ def _draw_scene(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
         card = sh.me.hand[dragged]
         r = pygame.Rect(0, 0, L.CARD_W, L.CARD_H)
         r.center = ui.drag[1]
-        draw_card(surf, r, card, card.atk, card.hp, card.hp, card.keywords)
+        draw_card(surf, r, card, card.atk, card.hp, card.hp, card.keywords, cost=ctrl.hand_cost(card))
         border(surf, r, C["select"], 3)
     elif ui.drag and ui.drag[0][0] == "slot":
         pygame.draw.circle(surf, (255, 255, 255), ui.drag[1], 10, 3)
         a = pygame.Vector2(L.slot_rect("player", ui.drag[0][2]).center)
         pygame.draw.line(surf, (255, 255, 255), a, ui.drag[1], 4)
+    collar_hover = draw_collars(surf, ctrl, ui)
     draw_toast(surf, ctrl)
     render_fx.draw_banner(surf, ctrl)
     if hover and not previewing:
         draw_tooltip(surf, ctrl, hover)
+    elif collar_hover and ctrl.phase == "play":
+        CI.tip(surf, ctrl.content, *collar_hover)
     if ctrl.intro:
         render_fx.draw_boss_intro(surf, ctrl)
     elif ctrl.phase == "dice":

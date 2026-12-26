@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "run_hp": {"rest_heal": 16, "leader_hp": 40},
   "duel": {"leader_hp": 20, "slots": 5, "initial_hand": 4, "draw_per_turn": 1,
            "hand_max": 7, "energy_start": 2, "energy_per_turn": 1, "energy_cap": 7,
            "deck_size": 12, "first_player_no_attack_first_turn": true,

@@ -73,7 +73,7 @@ def _credit_history(save: SaveData, run: Run, counted: bool) -> None:
     duels = sum(run.wins.values())
     bosses = run.wins.get("chefe", 0)
     by_id = {c.id: c for c in save.cats}
-    for rc in run.cats:
+    for rc in run.cats + run.removed_cats:
         cat = by_id.get(rc.id)
         if cat is None:
             continue

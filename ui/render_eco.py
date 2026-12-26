@@ -65,7 +65,7 @@ def prestige_bar(surf: pygame.Surface, r: pygame.Rect, level: int, info, show_te
         pygame.draw.rect(surf, C["effect"], (bar.x, bar.y, max(3, round(bar.w * frac)), bar.h), border_radius=3)
     pygame.draw.rect(surf, C["panel_edge"], bar, 1, border_radius=3)
     if show_text:
-        Wd.wrap_lines(surf, note, r.x, r.y + 30, r.w, C["dim"], 1, 2, 13)
+        font.draw_box(surf, note, r.x, r.y + 29, C["dim"], r.w, 4, step=12)
 
 
 # ------------------------------------------------------------------ cabecalho da loja
@@ -77,7 +77,7 @@ def _header(surf: pygame.Surface, sc: ShopController) -> None:
     prestige_bar(surf, pygame.Rect(r.x + 60, r.y + 28, r.w - 60, 30), sc.level(), info, show_text=False)
     if info.next_level is not None:
         note = "travado por enquanto" if info.locked else milestone_text(info.milestone)
-        text_fit(surf, f"Próximo: {note}", r.right, r.y + 58, C["dim"], r.w, "right")
+        font.draw_box(surf, f"Próximo: {note}", r.right, r.y + 56, C["dim"], r.w, 2, align="right", step=13)
 
 
 def _tabs(surf: pygame.Surface, sc: ShopController, ui) -> None:
@@ -103,13 +103,14 @@ def _area_row(surf: pygame.Surface, row: AreaRow, i: int, ui) -> None:
     font.draw(surf, f"{i + 1}", r.x + 14, r.centery - font.CAP_H // 2, C["dim"], 1)
     text_fit(surf, row.name, r.x + 36, r.y + 6, C["text"] if not row.done else C["good"], 300, "left")
     chips = [f"+{row.slots_bonus} vagas"] + row.effects
-    font.draw(surf, font.fit(" · ".join(chips), 420), r.x + 36, r.y + 28, C["dim"], 1)
+    font.draw_box(surf, " · ".join(chips), r.x + 36, r.y + 28, C["dim"], 426)
     x = r.x + 470
     if not row.done:
         x = icon_text(surf, "moeda", x, r.y + 8, str(row.price), C["warn"] if row.missing_coins == 0 else C["bad"])
         icon_text(surf, "prestigio", r.x + 470, r.y + 28, f"Prestígio {row.prestige}",
                   C["effect"] if row.missing_prestige == 0 else C["bad"])
-        font.draw(surf, font.fit(row.short(), 136), r.x + 600, r.y + 18, C["bad"] if row.reason() else C["good"], 1)
+        font.draw_box(surf, row.short(), r.x + 600, r.y + (12 if font.width(row.short()) > 136 else 18),
+                      C["bad"] if row.reason() else C["good"], 136, 2)
     b = LS.area_button(i)
     button(surf, b, "VER NO QUINTAL" if not row.done else "COMPRADA", ui.mouse, enabled=not row.done,
            base=GOOD_BTN if row.can_buy else C["card"])
@@ -119,7 +120,7 @@ def _ration_card(surf: pygame.Surface, row: RationRow, i: int, ui) -> None:
     r = LS.ration_card(i)
     panel(surf, r, WHITE if row.can_buy else None)
     icon(surf, RATION_ICON.get(row.id, "racao_fofa"), r.x + 14, r.y + 14, 3)
-    font.draw(surf, font.fit(row.name, r.w - 90), r.x + 76, r.y + 24, C["warn"], 1)
+    font.draw_box(surf, row.name, r.x + 76, r.y + 24, C["warn"], r.w - 90)
     y = r.y + 70
     y = Wd.wrap_lines(surf, row.description, r.x + 14, y, r.w - 28, C["text"], 1, 3, 15) + 8
     icon_text(surf, "moeda", r.x + 14, y, f"Preço {row.price}", C["warn"])
@@ -139,12 +140,11 @@ def _deco_card(surf: pygame.Surface, row: DecoRow, i: int, ui) -> None:
     pygame.draw.rect(surf, (40, 72, 60) if owned else C["slot"], r, border_radius=4)
     pygame.draw.rect(surf, C["good"] if owned else (WHITE if row.can_buy else C["slot_edge"]), r, 1, border_radius=4)
     icon(surf, "decoracao_vaso" if i % 2 == 0 else "decoracao_pincel", r.x + 10, r.centery - 16, 2)
-    tw = LS.deco_button(i).x - r.x - 62
-    font.draw(surf, font.fit(row.name, tw), r.x + 54, r.y + 6, C["text"], 1)
-    font.draw(surf, font.fit(row.description, tw), r.x + 54, r.y + 22, C["dim"], 1)
-    x = icon_text(surf, "moeda", r.x + 54, r.y + 40, str(row.price), C["warn"])
+    font.draw_box(surf, row.name, r.x + 54, r.y + 8, C["text"], LS.deco_button(i).x - r.x - 58)
+    font.draw_box(surf, row.description, r.x + 54, r.y + 32, C["dim"], r.w - 62, 2, step=12)
+    x = icon_text(surf, "moeda", r.x + 54, r.y + 58, str(row.price), C["warn"])
     hint = row.reason() or f"Área: {row.area_name}"
-    font.draw(surf, font.fit(hint, r.x + tw + 54 - x - 12), x + 12, r.y + 40, C["bad"] if row.reason() else C["dim"], 1)
+    font.draw_box(surf, hint, x + 12, r.y + 58, C["bad"] if row.reason() else C["dim"], r.right - x - 20)
     button(surf, LS.deco_button(i), row.button(), ui.mouse, enabled=row.can_buy, base=GOOD_BTN)
 
 

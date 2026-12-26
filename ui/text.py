@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.types import (
-    Attacked, AtkBuffExpired, AtkBuffed, CatDied, CatPlayed, Card, DamageDealt, Deadlock,
+    Attacked, AtkBuffExpired, AtkBuffed, AtkReduced, CatDied, CatPlayed, Card, DamageDealt, Deadlock,
     DiceRolled, Drew, DrawSkipped, DuelEnded, DuelView, EffectPlayed, EnergyChanged, Healed,
     LeaderDamaged, LeaderHealed, TurnStarted,
 )
@@ -61,6 +61,9 @@ def describe(ev: Any, shown: DuelView) -> tuple[str, str] | None:
     if isinstance(ev, AtkBuffExpired):
         return (f"{cat_label(shown, ev.side, ev.slot)} ({owner_tag(ev.side)}) perde o bônus "
                 f"de ATK", ev.side)
+    if isinstance(ev, AtkReduced):
+        return (f"{cat_label(shown, ev.side, ev.slot)} ({owner_tag(ev.side)}) perde "
+                f"{ev.amount} ATK", ev.side)
     if isinstance(ev, Attacked):
         a = cat_label(shown, ev.side, ev.attacker_slot)
         foe = "enemy" if ev.side == "player" else "player"
@@ -87,8 +90,8 @@ def describe(ev: Any, shown: DuelView) -> tuple[str, str] | None:
     return None
 
 
-def energy_short_reason(card: Card, energy: int) -> list[str]:
-    need = card.cost - energy
+def energy_short_reason(cost: int, energy: int) -> list[str]:
+    need = cost - energy
     return ["FALTAM", f"{need} ENERGIA" if need != 1 else "1 ENERGIA"]
 
 

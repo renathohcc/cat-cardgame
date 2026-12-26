@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from sim.run import build_report
+from sim.run import build_report, exp_baseline
 from duel_helpers import load
 
 
@@ -37,15 +37,12 @@ def test_relatorio_tem_taxas_por_raca_iv_e_natureza_e_duracao():
         assert trecho in texto
 
 
-@pytest.mark.slow  # ~30 s (1000 duelos); roda por padrao
-def test_vantagem_do_primeiro_jogador_entre_50_e_58_por_cento_com_pacote_b():
-    """Pacote B (decisao 2026-10-27): 1000 duelos seed 1 -> quem comeca vence entre 50% e 58%."""
-    texto, erros = _rodar_n(1, 1000)
-    assert erros == 0
-    linha = next(l for l in texto.splitlines() if l.startswith("| Misto vs misto (dado)"))
-    pct = float(linha.split("|")[5].strip().rstrip("%").replace(",", "."))
-    assert 50.0 <= pct <= 58.0, pct
-
-
-def _rodar_n(seed: int, n: int):
-    return build_report(load(), seed, n)
+@pytest.mark.slow  # 10000 duelos; roda por padrao
+def test_vantagem_do_primeiro_jogador_entre_48_e_55_por_cento():
+    """Meta combinada com o Renatho (E1.5): quem comeca vence entre 48% e 55%. Amostra grande
+    porque com 1000 duelos o intervalo (+-3 pontos) e maior que a folga. Decks sorteados de 12
+    gatos dos dois lados (seed 1); o 8+4 espelhado e medido por `sim.etapa1`."""
+    st = exp_baseline(load(), 1, 10_000)
+    assert st.errors == 0 and st.capped == 0
+    pct = 100 * st.first_wins / st.decided
+    assert 48.0 <= pct <= 55.0, pct

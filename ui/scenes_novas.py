@@ -15,7 +15,7 @@ NEW_SCENES = ("efeito", "espirito", "chefe")
 
 
 def _spec(content, seed: int, effects: tuple[str, ...], specials: tuple[str, ...]) -> DeckSpec:
-    """Deck de 12: gatos sorteados + as cartas pedidas."""
+    """Deck de 12 cartas: gatos sorteados + as cartas pedidas."""
     rng = Random(seed)
     cards = [card_from_effect(content, e) for e in effects] + \
             [card_from_special(content, e) for e in specials]

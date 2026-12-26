@@ -106,7 +106,7 @@ def v1_dict(save: SaveData) -> dict:
               "first_league_win_claimed", "lifetime"):
         d.pop(k, None)
     for cat in d["cats"] + (d.get("pending_adoption") or {}).get("cats", []):
-        for k in ("generation", "parents", "history"):
+        for k in ("generation", "parents", "history", "mania"):
             cat.pop(k, None)
     for b in d["breeding"]:
         b.pop("ration", None)

@@ -42,9 +42,9 @@ def test_novo_jogo_ids_unicos_sequenciais_e_next_cat_id(content):
     assert s.next_cat_id == 13
 
 
-def test_novo_jogo_deck_tem_12_gatos_da_colecao(content):
+def test_novo_jogo_deck_tem_8_gatos_da_colecao(content):
     s = novo(content)
-    assert len(s.deck) == 12 and len(set(s.deck)) == 12
+    assert len(s.deck) == 8 and len(set(s.deck)) == 8
     assert set(s.deck) <= {c.id for c in s.cats}
 
 
@@ -79,7 +79,7 @@ def test_to_dict_nao_compartilha_estado_com_o_save(content):
     d = save_to_dict(s)
     d["deck"].clear()
     d["settings"]["x"] = 1
-    assert len(s.deck) == 12 and "x" not in s.settings
+    assert len(s.deck) == 8 and "x" not in s.settings
 
 
 def test_nome_ausente_nao_vai_ao_json(content):
@@ -193,7 +193,7 @@ def test_next_cat_id_baixo_e_erro(content):
         save_from_dict(d, content)
 
 
-@pytest.mark.parametrize("versao", [0, 3, 99, None, "1", "2"])
+@pytest.mark.parametrize("versao", [0, 4, 99, None, "1", "2", "3"])
 def test_versao_errada_e_erro(content, versao):
     d = _mut(content, lambda d: d.__setitem__("schema_version", versao))
     with pytest.raises(ValueError):

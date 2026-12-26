@@ -129,7 +129,7 @@ def _breed_racao(hub: HubController, ui: UIState) -> None:
     hub.open_breed()
     bc = hub.breed
     bc.sel = {"M": male.id, "F": female.id}
-    bc.ration, bc.choice = "racao-escolha", ("atk", "father")
+    bc.ration, bc.choice = "racao-escolha", "father"
     ui.mouse = LB.action_buttons()["start"].center
 
 

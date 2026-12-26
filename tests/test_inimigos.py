@@ -22,7 +22,8 @@ from duel_helpers import deck_spec, duel, fc, load, mk
 DATA = Path(__file__).resolve().parent.parent / "data"
 MAX_ACOES = 3000
 
-LIDER_HP = {"tonho-sem-sorte": 20, "irmaos-pimenta": 20, "berenice-da-matilha": 22,
+# pacote C de dificuldade (E1.7a, aprovado pelo Renatho)
+LIDER_HP = {"tonho-sem-sorte": 12, "irmaos-pimenta": 12, "berenice-da-matilha": 18,
             "madame-fifi-pelucia": 25}
 TIPO = {"tonho-sem-sorte": "batalha", "irmaos-pimenta": "batalha",
         "berenice-da-matilha": "elite", "madame-fifi-pelucia": "chefe"}

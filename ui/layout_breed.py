@@ -11,7 +11,7 @@ ROW_H = 44
 LIST_Y0 = 92
 LIST_W = 302
 LIST_X = {"M": 12, "F": 326}
-PANEL_Y, PANEL_H = 322, 206
+PANEL_Y, PANEL_H = 314, 222
 COUPLE_H = 56
 COUPLES_VISIBLE = 3
 KITTENS_VISIBLE = 4
@@ -73,13 +73,26 @@ def ration_chip(i: int) -> pygame.Rect:
     return pygame.Rect(p.x + 12 + (i % 2) * (w + 6), p.y + 166 + (i // 2) * (CHIP_H + 4), w, CHIP_H)
 
 
-CHOICES = (("atk", "father"), ("atk", "mother"), ("hp", "father"), ("hp", "mother"))
+CHOICES = ("father", "mother")          # de qual pai vem a mania (Racao Escolha)
 
 
 def choice_chip(i: int) -> pygame.Rect:
     p = side_panel()
-    w = (p.w - 24 - 6) // 2
-    return pygame.Rect(p.x + 12 + (i % 2) * (w + 6), p.y + 240 + (i // 2) * (CHIP_H + 4), w, CHIP_H)
+    return pygame.Rect(p.x + 12, p.y + 240 + i * (CHIP_H + 4), p.w - 24, CHIP_H)
+
+
+def row_mania_rect(side: str, i: int) -> pygame.Rect:
+    """Icone da mania na linha do gato (tooltip)."""
+    r = row_rect(side, i)
+    return pygame.Rect(r.right - 70, r.y + 2, 20, 18)
+
+
+def couple_mania_rect(side: str) -> pygame.Rect:
+    """Linha da mania na caixa do casal (tooltip)."""
+    p = side_panel()
+    colw = (p.w - 24 - 8) // 2
+    x = p.x + 12 + ("M", "F").index(side) * (colw + 8)
+    return pygame.Rect(x + 3, p.y + 30 + 93, colw - 6, 18)
 
 
 def verdict_rect(with_choice: bool) -> pygame.Rect:
@@ -95,9 +108,9 @@ def breed_hit(pos: tuple[int, int], male_ids: list[str], female_ids: list[str],
         if ration_chip(i).collidepoint(pos):
             return ("ration", rid)
     if choices:
-        for i, (stat, parent) in enumerate(CHOICES):
+        for i, parent in enumerate(CHOICES):
             if choice_chip(i).collidepoint(pos):
-                return ("choice", stat, parent)
+                return ("choice", parent)
     for side, ids in (("M", male_ids), ("F", female_ids)):
         for i, cid in enumerate(ids):
             if row_rect(side, i).collidepoint(pos):

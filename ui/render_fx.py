@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pygame
 
-from ui import anim, font, layout as L, sprites
+from ui import anim, collar_icons as CI, font, layout as L, mania as M, sprites
 from ui.render import (
     DARK, border, draw_card, mix_c, outlined, pill, tint,
 )
@@ -52,8 +52,8 @@ def lunging(ctrl) -> set[tuple[str, int]]:
 
 
 def hidden_slots(ctrl) -> set[tuple[str, int]]:
-    """Slots cujo gato ainda esta 'em voo' (a carta jogada desenha o arco por cima)."""
-    return {(f.side, f.slot) for f in _of(ctrl, "play")}
+    """Slots cujo gato ainda esta 'em voo' (carta jogada em arco, ou correndo dos Zoomies)."""
+    return {(f.side, f.slot) for f in ctrl.fx if f.kind in ("play", "move")}
 
 
 # ------------------------------------------------------------------ efeitos por tipo
@@ -86,7 +86,7 @@ def draw_number(surf: pygame.Surface, ctrl, f, r: pygame.Rect) -> None:
         base = r.bottom + 12 if f.side == "enemy" else r.centery
     else:
         base = r.centery - 10
-    y = base - rise
+    y = base - rise + (f.data or 0)
     outlined(surf, f.text, r.centerx, y - font.CAP_H * scale // 2, col, scale)
 
 
@@ -120,7 +120,50 @@ def draw_play_arc(surf: pygame.Surface, f) -> None:
     draw_card(surf, r, c, c.atk, c.hp, c.hp, c.keywords, enemy=f.side == "enemy")
 
 
+def draw_move(surf: pygame.Surface, ctrl, f) -> None:
+    """Zoomies: o gato (ja no destino na copia exibida) desliza do slot de origem."""
+    field = (ctrl.shown.me if f.side == "player" else ctrl.shown.opponent).field
+    fc = field[f.slot]
+    if fc is None:
+        return
+    k = anim.ease_in_out(f.age / f.life)
+    r = pygame.Rect(0, 0, L.CARD_W, L.CARD_H)
+    r.center = _lerp_pt(L.slot_rect(f.side, f.data).center, L.slot_rect(f.side, f.slot).center, k)
+    r.y -= round(4 * 20 * k * (1 - k))
+    draw_card(surf, r, fc.card, fc.atk, fc.hp, fc.hp_max, fc.keywords, enemy=f.side == "enemy")
+
+
+def draw_mania_fx(surf: pygame.Surface, f) -> None:
+    """Aviso da mania sobre o gato: icone + nome (ou o fim do estado), na metade de baixo."""
+    r = fx_rect(f.side, f.slot)
+    pr = pygame.Rect(0, 0, font.width(f.text) + 32, 24)     # nome numa linha, mais larga que a carta
+    lift = 22 if f.slot % 2 else 0                          # vizinhos nao se cobrem
+    pr.center = (r.centerx, r.y + 68 - lift - round(6 * anim.ease_out(f.age / 0.2)))
+    pr.clamp_ip(pygame.Rect(2, 2, W - 4, H - 4))
+    pill(surf, pr, 240)
+    border(surf, pr, M.color(f.data), 2)
+    M.draw_icon(surf, f.data, (pr.x + 13, pr.centery))
+    font.draw(surf, f.text, pr.x + 25, pr.centery - font.CAP_H // 2, (255, 255, 255))
+
+
+def draw_collar_fx(surf: pygame.Surface, f) -> None:
+    """Aviso da coleira: no alto do gato; sem slot (Lider/mao), sobre o lado do dono."""
+    r = fx_rect(f.side, f.slot)
+    pr = pygame.Rect(0, 0, font.width(f.text) + 32, 24)
+    pr.center = (r.centerx, r.y + 16 - round(6 * anim.ease_out(f.age / 0.2)))
+    if f.slot is None:
+        pr.center = (r.centerx, r.bottom + 14 if f.side == "enemy" else r.y - 14)
+    pr.clamp_ip(pygame.Rect(2, 2, W - 4, H - 4))
+    pill(surf, pr, 240)
+    border(surf, pr, CI.color(f.data), 2)
+    surf.blit(CI.icon(f.data), (pr.x + 5, pr.y + 4))
+    font.draw(surf, f.text, pr.x + 25, pr.centery - font.CAP_H // 2, (255, 255, 255))
+
+
 def draw_fx(surf: pygame.Surface, ctrl) -> None:
+    for f in ctrl.fx:
+        if f.kind == "move":
+            draw_move(surf, ctrl, f)
     for f in ctrl.fx:
         k = f.age / f.life
         if f.kind == "tag":
@@ -132,7 +175,7 @@ def draw_fx(surf: pygame.Surface, ctrl) -> None:
         if f.kind == "play":
             draw_play_arc(surf, f)
             continue
-        if f.kind in ("lunge", "draw", "gems"):             # desenhados no campo/mao/barra
+        if f.kind in ("lunge", "draw", "gems", "move", "mania", "collar"):   # desenhados em outro passo
             continue
         r = fx_rect(f.side, f.slot)
         if f.kind == "flash":
@@ -152,6 +195,13 @@ def draw_fx(surf: pygame.Surface, ctrl) -> None:
         elif f.kind == "enter":
             grow = int(16 * (1 - k))
             border(surf, r.inflate(grow, grow), (255, 255, 255), 3)
+
+
+    for f in ctrl.fx:                                       # por cima dos numeros e flashes
+        if f.kind == "mania":
+            draw_mania_fx(surf, f)
+        elif f.kind == "collar":
+            draw_collar_fx(surf, f)
 
 
 # ------------------------------------------------------------------ faixas e telas
