@@ -39,3 +39,10 @@ WebAssembly e o wheel do pygame-ce vem de pygame-web.github.io). **Nao** abra o 
 Gera `build/out/diag/` (fora do pacote publicavel) com o audio instrumentado (`build/web/diag.py`): o console
 do navegador mostra linhas `DIAG {...}` (tempo de decodificacao, canais, travamentos). Para parar o servidor no
 Windows, encerre a arvore do processo (`taskkill /PID <pid> /T /F`): o python do venv abre um filho.
+
+## Licenca das falas (ElevenLabs, plano gratuito): vale para todo pacote publicado
+
+As falas em `assets/audio/voz/` sao do plano GRATUITO do ElevenLabs. Enquanto estiverem no jogo:
+o jogo e **gratuito e nao comercial**, e o **titulo da pagina de publicacao** credita "elevenlabs.io"
+(ou "11.ai"), ex.: "Chaoscats (vozes: elevenlabs.io)". Nao publicar na Steam paga nem cobrar no itch.io
+sem trocar as falas ou o plano. Detalhes e fonte: `assets/LICENSES.md`.

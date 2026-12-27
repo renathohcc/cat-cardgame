@@ -94,11 +94,21 @@ async def commands():
     while True:
         await asyncio.sleep(0.2)
         cmd = str(getattr(platform.window, "diagCmd", "") or "")
-        if cmd not in ("lowhp", "pitch"):
+        if cmd not in ("lowhp", "pitch", "vozes"):
             continue
         platform.window.diagCmd = ""
         try:
-            if cmd == "lowhp":
+            if cmd == "vozes":          # decodifica todas as falas do stage.json
+                from ui import stage
+
+                mgr, lens = audio.manager(), {}
+                for rival in stage.current().get("rivais", {}).values():
+                    for spec in rival.get("falas", {}).values():
+                        for line in spec.get("linhas", []):
+                            snd = mgr._sound(line["audio"])
+                            lens[line["audio"].split("/")[-1][:-4]] = round(snd.get_length(), 2) if snd else None
+                log("voices", n=len(lens), failed=[k for k, v in lens.items() if v is None], secs=lens)
+            elif cmd == "lowhp":
                 force_low_hp()
             else:                       # som de derrota em sequencia (reamostragem em Python)
                 mgr = audio.manager()
