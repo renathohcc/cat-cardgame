@@ -9,7 +9,8 @@ import pygame
 
 from core.types import Card, FieldCat
 from ui import collar_icons as CI
-from ui import anim, icons, mania as M, sprites, font, skin, layout as L, text as T, timing as timing_mod, tooltip as TIP
+from ui import stage
+from ui import anim, assets, icons, mania as M, sprites, font, skin, layout as L, text as T, timing as timing_mod, tooltip as TIP
 from ui.controller import Controller
 from ui.theme import (
     ART_BG, BREED_COLOR, C, DEFAULT_BREED_COLOR, EFFECT_BADGE, H, KEYWORD_BADGE, KEYWORD_COLOR,
@@ -25,6 +26,7 @@ class UIState:
     drag: tuple[tuple, tuple[int, int]] | None = None   # (elem origem, posicao)
     t: float = 0.0
     screen_shake: bool = True                  # tremor de tela (a tela de opcoes liga/desliga)
+    reduce_effects: bool = False               # sem tremor, clarao e camera lenta
     hover_hand: int | None = None              # carta da mao em foco e desde quando (animacao)
     hover_since: float = 0.0
     # velocidade do turno inimigo: chave de enemy_speed.options (a tela de opcoes troca; os loops
@@ -117,18 +119,21 @@ def mix_c(a, b, k: float) -> tuple[int, int, int]:
 
 
 # ------------------------------------------------------------------ tabuleiro
-_board: pygame.Surface | None = None
+_boards: dict[str, pygame.Surface] = {}
 
 
-def board_surface() -> pygame.Surface:
-    """Fundo do duelo: a arte pintada (assets/board/final/board_<tema>.png). Se faltar, um fundo
-    simples de gradiente + faixas (fallback para testes headless e arte ausente)."""
-    global _board
-    if _board is None:
-        art = skin.board()
+def board_surface(scene: str | None = None) -> pygame.Surface:
+    """Fundo do duelo: o cenario do palco (assets/stage/<cenario>/fundo.png, `cenario` do
+    stage.json; None = padrao); sem ele, o tabuleiro pintado antigo; sem os dois, gradiente +
+    faixas (testes headless e arte ausente)."""
+    scene = scene or stage.scenario(None)
+    if scene not in _boards:
+        art = assets.background(scene)
+        if art is None or art.get_size() != (W, H):
+            art = skin.board()
         if art is not None and art.get_size() == (W, H):
-            _board = art
-            return _board
+            _boards[scene] = art
+            return art
         b = pygame.Surface((W, H))
         top, bot = C["board_top"], C["board_bot"]
         for y in range(H):
@@ -139,8 +144,8 @@ def board_surface() -> pygame.Surface:
             tint(b, band, (0, 0, 0), 55)
         tint(b, pygame.Rect(L.FIELD_X - 12, L.CENTER_Y, L.MAIN_W + 24, 1), (255, 255, 255), 16)
         tint(b, pygame.Rect(0, L.HAND_STRIP_Y, W, H - L.HAND_STRIP_Y), (0, 0, 0), 70)
-        _board = b
-    return _board
+        _boards[scene] = b
+    return _boards[scene]
 
 
 # ------------------------------------------------------------------ carta
@@ -273,9 +278,42 @@ def draw_effect_card(surf: pygame.Surface, r: pygame.Rect, card: Card, *, enemy:
     border(surf, r, C["effect"], 1)
 
 
+def _posed_art(surf: pygame.Surface, art: pygame.Rect, card: Card, special: bool, pose: str | None,
+               t: float) -> bool:
+    """Sprite do gato no estado dele: sentado/afundado (ja atacou), olhos fechados (dormindo) ou
+    dentro da caixa. Devolve False se nao ha sprite."""
+    kind = "special" if special else "cat"
+    name = card.ref if special else card.breed
+    if pose == "sleep" and not special:
+        spr = assets.sleeping(card.breed, t)
+        if spr is not None:
+            surf.blit(spr, (art.centerx - spr.get_width() // 2, art.bottom - spr.get_height() - 6))
+            return True
+    if pose == "boxed":
+        back, front = assets.state("caixa_fundo"), assets.state("caixa")
+        pos = (art.centerx - 48, art.y)
+        if front is not None:
+            if back is not None:
+                surf.blit(back, pos)
+            ok = _blit_art(surf, art, kind, name)
+            surf.blit(front, pos)
+            return ok
+    if pose == "spent":
+        spr = sprites.get(kind, name)
+        if spr is None:
+            return False
+        old = surf.get_clip()
+        surf.set_clip(art.clip(old) if old else art)
+        surf.blit(spr, (art.centerx - spr.get_width() // 2, art.y + (art.h - spr.get_height()) // 2 + 10))
+        surf.set_clip(old)
+        return True
+    return _blit_art(surf, art, kind, name)
+
+
 def draw_card(surf: pygame.Surface, r: pygame.Rect, card: Card, atk: int, hp: int, hp_max: int,
               keywords: tuple[str, ...], *, enemy: bool = False, show_max: bool = True,
-              atk_bonus: int = 0, cost: int | None = None) -> None:
+              atk_bonus: int = 0, cost: int | None = None, pose: str | None = None,
+              t: float = 0.0) -> None:
     """Carta limpa: arte 96x96 inteira, faixa do nome, gemas de custo/ATK/HP e badges de keyword.
     O resto (natureza, sexo, IV, textos) fica no tooltip."""
     if card.kind == "effect":
@@ -286,7 +324,7 @@ def draw_card(surf: pygame.Surface, r: pygame.Rect, card: Card, atk: int, hp: in
     band = C["special"] if special else BREED_COLOR.get(card.breed or "", DEFAULT_BREED_COLOR)
     bg_key = "special" if special else ("enemy" if enemy else "card")
     art = _card_frame(surf, r, bg_key, body, band, T.label(card))
-    if not _blit_art(surf, art, "special" if special else "cat", card.ref if special else card.breed):
+    if not _posed_art(surf, art, card, special, pose, t):
         _placeholder_art(surf, art, "special" if special else "cat", band)
     badges = keyword_badges(keywords)
     if special and card.actions:
@@ -363,18 +401,25 @@ def draw_field_cat(surf: pygame.Surface, ctrl: Controller, side: str, n: int, ui
     sv = T.side_view(ctrl.shown, side)
     fc: FieldCat = sv.field[n]
     r = L.slot_rect(side, n).move(off)
-    draw_card(surf, r, fc.card, fc.atk, fc.hp, fc.hp_max, fc.keywords, enemy=side == "enemy",
-              atk_bonus=fc.atk_bonus_turn)
     status, _ = ctrl.cat_status(side, fc)
+    pose = "boxed" if fc.boxed else "sleep" if fc.asleep else "spent" if status == "spent" else None
+    draw_card(surf, r, fc.card, fc.atk, fc.hp, fc.hp_max, fc.keywords, enemy=side == "enemy",
+              atk_bonus=fc.atk_bonus_turn, pose=pose, t=ui.t)
+    # sem rotulos sobre o gato: o estado aparece no desenho (o texto fica no tooltip)
     if fc.boxed:
-        draw_box_overlay(surf, r)
-        _state_pill(surf, r, "NA CAIXA", C["box"])
+        if assets.state("caixa") is None:
+            draw_box_overlay(surf, r)
     elif fc.asleep:
-        tint(surf, r, DARK, 130)
-        _state_pill(surf, r, "DORMINDO", M.color("dorminhoco"))
-    elif status in ("spent", "new", "wait"):
-        tint(surf, r, DARK, 130)
-        _state_pill(surf, r, {"spent": "JÁ ATACOU", "new": "ENTROU", "wait": "AGUARDA"}[status], C["dim"])
+        tint(surf, r, DARK, 60)
+        zzz = assets.zzz(ui.t)
+        if zzz is not None:
+            surf.blit(zzz, (r.centerx - 48, r.y + 1))
+        else:
+            font.draw(surf, "Zzz", r.centerx + 20, r.y + 8, M.color("dorminhoco"), 2, "center")
+    elif status == "spent":
+        tint(surf, r, DARK, 140)
+    elif status in ("new", "wait"):
+        tint(surf, r, DARK, 90)
     if "provocar" in fc.keywords and not fc.boxed:
         border(surf, r, C["taunt"], 2)
     if status == "ready" and side == "player":
@@ -534,6 +579,7 @@ def draw_panel_box(surf: pygame.Surface, r: pygame.Rect) -> None:
 
 
 def draw_panel(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
+    from ui import render_stage
     sh = ctrl.shown
     r = L.turn_rect()                                   # indicador de turno (recorte pintado)
     mine = sh.turn_side == "player"
@@ -545,9 +591,9 @@ def draw_panel(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
     r = L.info_rect()                                   # energia do inimigo
     o = sh.opponent
     te = ctrl.turn_energy["enemy"]
-    font.draw(surf, "INIMIGO", r.x + 8, r.y + 6, C["dim"])
-    font.draw(surf, f"Energia {o.energy}/{te}" if te else "Energia -", r.x + 8, r.y + 27, C["enemy"], 1)
-    draw_log(surf, ctrl)
+    text_fit(surf, f"Energia rival {o.energy}/{te}" if te else "Energia rival -", r.centerx,
+             r.y + (r.h - font.CAP_H) // 2, C["enemy"], r.w - 10)
+    render_stage.draw_log_button(surf, ctrl, ui)
     draw_pile(surf, L.enemy_pile_rect(), o.deck_count, o.hand_count, "enemy")
     draw_pile(surf, L.pile_rect(), sh.me.deck_count, sh.me.hand_count, "player")
     draw_pass_button(surf, ctrl, ui)
@@ -594,24 +640,14 @@ def log_rows(ctrl: Controller, width: int, cap: int) -> list[tuple[str, tuple, s
     return rows
 
 
-def draw_log(surf: pygame.Surface, ctrl: Controller) -> None:
-    r = L.log_rect()
-    font.draw(surf, "REGISTRO", r.x + 8, r.y + 6, C["dim"])
-    cap = (r.h - 26) // LOG_LINE
-    for k, (ln, col, icon, indent) in enumerate(log_rows(ctrl, r.w - 18, cap)):
-        y = r.y + 24 + k * LOG_LINE
-        ico = icons.get(icon) if icon else None
-        if ico is not None:
-            surf.blit(ico, (r.x + 6, y - 3))
-        x = r.x + 8 + (LOG_ICON_W if indent else 0)
-        font.draw_box(surf, ln, x, y, col, r.right - 2 - x)      # palavra longa (nome de mania) estreita
-
-
 def draw_pass_button(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
     r = L.pass_rect()
     active = ctrl.can_act()
     if active and ctrl.confirming:
-        font.draw(surf, "HÁ JOGADAS", r.centerx, r.y - 16, C["warn"], 1, "center")
+        plate = pygame.Rect(r.x, r.y - 24, r.w, 22)               # placa: contraste sobre a plateia
+        pygame.draw.rect(surf, C["dark"], plate, border_radius=6)
+        border(surf, plate, C["warn"], 1)
+        font.draw(surf, "HÁ JOGADAS", r.centerx, plate.centery - font.CAP_H // 2, C["warn"], 1, "center")
         for rect, txt, fill, hot_fill in (
                 (L.pass_yes_rect(), "PASSAR", (150, 70, 40), (190, 100, 50)),
                 (L.pass_no_rect(), "NÃO", C["button_off"], C["button"])):
@@ -692,8 +728,11 @@ def draw_bar(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
             tint(surf, gem_r, (255, 255, 255), 110)
     m = L.message_rect()
     txt = ctrl.hint()
-    for k, ln in enumerate(font.wrap(txt, m.w - 14)[:2]):
-        font.draw(surf, ln, m.x + 7, m.y + 6 + k * 15, C["dim"])
+    lines = font.wrap(txt, m.w - 12)[:2]
+    tint(surf, m, (10, 12, 22), 210)
+    top = m.y + (m.h - (len(lines) * 15 - 5)) // 2
+    for k, ln in enumerate(lines):
+        font.draw(surf, ln, m.centerx, top + k * 15, C["text"], 1, "center")
 
 
 def draw_toast(surf: pygame.Surface, ctrl: Controller) -> None:
@@ -783,12 +822,12 @@ def draw_final(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
         for sub in font.wrap(ln, p.w - 48):
             font.draw(surf, sub, p.centerx, y, C["text"], 1, "center")
             y += 16
-    if ctrl.final_line:                     # fala do inimigo-pessoa
+    if ctrl.final_text:                     # fala do inimigo-pessoa
         q = pygame.Rect(p.x + 24, p.y + 232, p.w - 48, 90)
         pygame.draw.rect(surf, C["dark"], q, border_radius=6)
         border(surf, q, C["panel_edge"], 1)
         font.draw(surf, ctrl.enemy_name(), q.x + 10, q.y + 8, C["enemy"], 1)
-        for k, ln in enumerate(font.wrap('"' + ctrl.final_line + '"', q.w - 20)[:5]):
+        for k, ln in enumerate(font.wrap('"' + ctrl.final_text + '"', q.w - 20)[:5]):
             font.draw(surf, ln, q.x + 10, q.y + 26 + k * 13, C["text"])
     if ctrl.run_mode:                       # dentro da run: so CONTINUAR
         r = L.continue_rect()
@@ -814,7 +853,8 @@ def draw_final(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
 def draw_frame(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
     """Quadro completo; com tremor de tela (e `ui.screen_shake` ligado) desloca tudo em px inteiros."""
     from ui import render_fx
-    render_fx.shaken(surf, ctrl, ui.screen_shake, lambda target: _draw_scene(target, ctrl, ui))
+    shake = ui.screen_shake and not (ui.reduce_effects or ctrl.reduce_effects)
+    render_fx.shaken(surf, ctrl, shake, lambda target: _draw_scene(target, ctrl, ui))
 
 
 def _draw_field(surf: pygame.Surface, ctrl: Controller, ui: UIState, drop_slots: set[int]) -> None:
@@ -840,8 +880,10 @@ def _draw_field(surf: pygame.Surface, ctrl: Controller, ui: UIState, drop_slots:
 
 
 def _draw_scene(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
-    from ui import render_fx, render_hand, render_preview
-    surf.blit(board_surface(), (0, 0))
+    from ui import render_fx, render_hand, render_preview, render_stage
+    surf.blit(board_surface(stage.scenario(ctrl.enemy_id)), (0, 0))
+    render_stage.draw_crowd(surf, ctrl, ui)
+    render_stage.draw_rival(surf, ctrl, ui)
     sh = ctrl.shown
     can = ctrl.can_act()
     sel = ctrl.sel
@@ -853,12 +895,12 @@ def _draw_scene(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
     draw_leader(surf, ctrl, "enemy", ui)
     _draw_field(surf, ctrl, ui, drop_slots)
     n_hand = len(sh.me.hand)
-    hover = TIP.hover_elem(ctrl, ui.mouse, bool(ui.drag))
+    hover = None if ctrl.log_open else TIP.hover_elem(ctrl, ui.mouse, bool(ui.drag))
     dragged = render_hand.draw_hand(surf, ctrl, ui, hover)
-    render_fx.draw_fx(surf, ctrl)
+    render_fx.draw_fx(surf, ctrl, ui.reduce_effects or ctrl.reduce_effects)
     if hover and hover[0] == "slot":
         border(surf, L.rect_of(hover, n_hand), (255, 255, 255), 2)
-    previewing = render_preview.draw_preview(surf, ctrl, ui)       # resultado antes de confirmar
+    previewing = not ctrl.log_open and render_preview.draw_preview(surf, ctrl, ui)   # antes de confirmar
     if ui.drag and dragged is not None and dragged < n_hand:
         card = sh.me.hand[dragged]
         r = pygame.Rect(0, 0, L.CARD_W, L.CARD_H)
@@ -871,6 +913,7 @@ def _draw_scene(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
         pygame.draw.line(surf, (255, 255, 255), a, ui.drag[1], 4)
     collar_hover = draw_collars(surf, ctrl, ui)
     draw_toast(surf, ctrl)
+    render_stage.draw_sequence(surf, ctrl)
     render_fx.draw_banner(surf, ctrl)
     if hover and not previewing:
         draw_tooltip(surf, ctrl, hover)
@@ -882,3 +925,6 @@ def _draw_scene(surf: pygame.Surface, ctrl: Controller, ui: UIState) -> None:
         draw_dice(surf, ctrl, ui)
     elif ctrl.final_visible:
         draw_final(surf, ctrl, ui)
+    if ctrl.phase != "dice":                     # o balao fica por cima do painel final
+        render_stage.draw_balloon(surf, ctrl)
+        render_stage.draw_log_panel(surf, ctrl)

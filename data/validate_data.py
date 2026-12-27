@@ -8,6 +8,8 @@ from jsonschema import Draft202012Validator
 
 DATA = Path(__file__).resolve().parent
 SCHEMAS = DATA / "schemas"
+ASSETS = DATA.parent / "assets"
+EXPRESSIONS = ("normal", "provocando", "atingido", "desesperado")
 
 
 def _load(name: str) -> dict:
@@ -417,6 +419,54 @@ def check_progression(docs: dict[str, dict]) -> int:
     return errors
 
 
+def check_stage(docs: dict[str, dict]) -> int:
+    """Rivais, limiares e falas do palco. Arquivo de asset que ainda falta é só aviso."""
+    if any(n not in docs for n in ("stage", "enemies", "breeds", "audio")):
+        print("FALHA stage: arquivos ausentes ou inválidos")
+        return 1
+    stage = docs["stage"]
+    enemies = {e["id"] for e in docs["enemies"]["enemies"]}
+    errors = 0
+
+    def fail(msg: str) -> None:
+        nonlocal errors
+        print(f"FALHA stage: {msg}")
+        errors += 1
+
+    if stage["golpes"]["leve_ate"] >= stage["golpes"]["medio_ate"]:
+        fail("golpes.leve_ate deve ser menor que golpes.medio_ate")
+    files = [ASSETS / "audio" / path for path in stage["musica"]["camadas"].values()]
+    breeds = {b["id"] for b in docs["breeds"]["breeds"]}
+    for bid in sorted(breeds ^ set(stage["racas"])):
+        fail(f"racas: '{bid}' precisa existir em breeds.json e em stage.racas")
+    for bid, raca in stage["racas"].items():
+        if raca["miado"] not in docs["audio"]["sfx"]:
+            fail(f"racas.{bid}: miado '{raca['miado']}' não existe em audio.json")
+    hits = ASSETS / "stage" / "golpes.json"
+    if hits.exists():
+        anims = json.loads(hits.read_text(encoding="utf-8")).get("anims", {})
+        for bid, raca in stage["racas"].items():
+            if raca["efeito"] not in anims:
+                print(f"aviso stage: racas.{bid}: efeito '{raca['efeito']}' sem arte em assets/stage/golpes.json")
+    scenes = {stage["cenario_padrao"], *(r["cenario"] for r in stage["rivais"].values())}
+    files += [ASSETS / "stage" / scene / "fundo.png" for scene in sorted(scenes)]
+    for rid, rival in stage["rivais"].items():
+        if rid not in enemies:
+            fail(f"rival '{rid}' não existe em enemies.json")
+        files += [ASSETS / rival["retrato"] / f"{n}.png" for n in EXPRESSIONS]
+        for momento, fala in rival["falas"].items():
+            for n, linha in enumerate(fala["linhas"], 1):
+                if not linha["audio"].endswith(f"/{momento}_{n}.ogg"):
+                    fail(f"{rid}: áudio '{linha['audio']}' deveria terminar em {momento}_{n}.ogg")
+                files.append(ASSETS / "audio" / linha["audio"])
+    missing = sum(not f.exists() for f in files)
+    if missing:
+        print(f"aviso stage: {missing} de {len(files)} arquivos de assets/ ainda não existem")
+    if not errors:
+        print("ok stage")
+    return errors
+
+
 def main() -> int:
     errors, docs = check_schemas()
     errors += check_cross_refs(docs)
@@ -425,6 +475,7 @@ def main() -> int:
     errors += check_shop(docs)
     errors += check_etapa1(docs)
     errors += check_progression(docs)
+    errors += check_stage(docs)
     return 1 if errors else 0
 
 

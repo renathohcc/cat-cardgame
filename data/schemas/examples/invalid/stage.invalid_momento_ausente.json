@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "golpes": {
+    "leve_ate": 2,
+    "medio_ate": 4
+  },
+  "desesperado_ate_pct": 30,
+  "sequencia": {
+    "2": "DUPLO!",
+    "3": "TRIPLO!"
+  },
+  "musica": {
+    "camadas": {
+      "base": "music/duelo_camada_base.ogg",
+      "percussao": "music/duelo_camada_percussao.ogg",
+      "tensao": "music/duelo_camada_tensao.ogg"
+    },
+    "percussao_a_partir_do_turno": 3,
+    "tensao_lider_ate_pct": 30,
+    "duck_na_voz": 0.4
+  },
+  "cenario_padrao": "beco",
+  "racas": {
+    "vira-lata": {"efeito": "vira-lata", "miado": "meow_1", "movimento": "bote"},
+    "siames": {"efeito": "siames", "miado": "meow_2", "movimento": "sumico"},
+    "persa": {"efeito": "persa", "miado": "meow_3", "movimento": "bote", "espelhar": "alvo_a_esquerda"},
+    "sphynx": {"efeito": "sphynx", "miado": "meow_4", "movimento": "mergulho", "espelhar": "alvo_a_direita"},
+    "maine-coon": {"efeito": "maine-coon", "miado": "meow_1", "movimento": "bote"}
+  },
+  "rivais": {
+    "tonho-sem-sorte": {
+      "retrato": "rivals/tonho-sem-sorte",
+      "cenario": "beco",
+      "max_vozes_por_turno": 1,
+      "carta_forte_custo": 3,
+      "falas": {
+        "entrada": {
+          "chance": 1.0,
+          "expressao": "provocando",
+          "linhas": [
+            {
+              "texto": "Hoje a sorte muda, escuta só!",
+              "audio": "voz/tonho/entrada_1.ogg"
+            },
+            {
+              "texto": "Cuidado, esse gato é quase treinado.",
+              "audio": "voz/tonho/entrada_2.ogg"
+            }
+          ]
+        },
+        "carta_forte": {
+          "chance": 0.33,
+          "expressao": "provocando",
+          "linhas": [
+            {
+              "texto": "Agora vai!",
+              "audio": "voz/tonho/carta_forte_1.ogg"
+            },
+            {
+              "texto": "Sai, meu campeão!",
+              "audio": "voz/tonho/carta_forte_2.ogg"
+            }
+          ]
+        },
+        "golpe_no_lider": {
+          "chance": 1.0,
+          "expressao": "atingido",
+          "linhas": [
+            {
+              "texto": "Ai, meu bigode!",
+              "audio": "voz/tonho/golpe_no_lider_1.ogg"
+            },
+            {
+              "texto": "Isso doeu na alma!",
+              "audio": "voz/tonho/golpe_no_lider_2.ogg"
+            }
+          ]
+        },
+        "perde_gato": {
+          "chance": 0.33,
+          "expressao": "atingido",
+          "linhas": [
+            {
+              "texto": "Ele só foi cochilar.",
+              "audio": "voz/tonho/perde_gato_1.ogg"
+            },
+            {
+              "texto": "Poxa, esse era bom...",
+              "audio": "voz/tonho/perde_gato_2.ogg"
+            }
+          ]
+        },
+        "lider_em_perigo": {
+          "chance": 1.0,
+          "uma_vez": true,
+          "expressao": "desesperado",
+          "linhas": [
+            {
+              "texto": "Calma, calma, calma!",
+              "audio": "voz/tonho/lider_em_perigo_1.ogg"
+            },
+            {
+              "texto": "Era pra ser fácil!",
+              "audio": "voz/tonho/lider_em_perigo_2.ogg"
+            }
+          ]
+        },
+        "golpe_final": {
+          "chance": 1.0,
+          "expressao": "provocando",
+          "linhas": [
+            {
+              "texto": "Finalmente, sorte!",
+              "audio": "voz/tonho/golpe_final_1.ogg"
+            },
+            {
+              "texto": "Toma essa!",
+              "audio": "voz/tonho/golpe_final_2.ogg"
+            }
+          ]
+        },
+        "vitoria": {
+          "chance": 1.0,
+          "expressao": "provocando",
+          "linhas": [
+            {
+              "texto": "Eu ganhei?! Eu ganhei!",
+              "audio": "voz/tonho/vitoria_1.ogg"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

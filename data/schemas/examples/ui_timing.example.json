@@ -1,5 +1,10 @@
 {
   "version": 1,
+  "duelo": {"dado": 2.6, "espera_ia": 0.5},
+  "palco": {"numero_intervalo": 0.35, "rosto_atingido": 1.2, "plateia": 0.9},
+  "impacto": {"garra_atraso": 0.08, "poeira_atraso": 0.12, "explosao_atraso": 0.15, "explosao_escala": 2, "empurrao_duracao": 0.25},
+  "estilos": {"impulso_fracao": 0.6, "sumico": {"salta_em": 0.4, "volta_em": 0.75, "some_de": 0.2, "some_ate": 0.45}, "mergulho": {"altura": 40}},
+  "audio": {"voz_volume": 0.9, "camada_fade": 0.8, "tom_sequencia": {"2": 1.12, "3": 1.26}},
   "beats": {
     "Attacked": 0.34,
     "CatPlayed": 0.4,
@@ -74,6 +79,17 @@
     "coin_tick": 0.5,
     "area_toast": 3.0
   },
+  "golpe": {
+    "leve": {"recuo": 3, "investida": 0.22, "pausa": 0.04, "tremor_amplitude": 0, "tremor_duracao": 0.0, "empurrao": 0},
+    "medio": {"recuo": 6, "investida": 0.25, "pausa": 0.07, "tremor_amplitude": 2, "tremor_duracao": 0.15, "empurrao": 3},
+    "forte": {"recuo": 10, "investida": 0.3, "pausa": 0.14, "tremor_amplitude": 5, "tremor_duracao": 0.28, "empurrao": 10},
+    "final": {"recuo": 12, "investida": 0.35, "pausa": 0.2, "tremor_amplitude": 6, "tremor_duracao": 0.4, "empurrao": 16,
+              "camera_lenta_fator": 0.35, "camera_lenta_duracao": 1.2}
+  },
+  "mania": {"atraso": 0.2},
+  "turno_rival": {"alvo": 3.0, "aceleracao_max": 2.5, "espera_fracao": 0.4, "beats": {"turn": 0.6, "CatPlayed": 0.7, "EffectPlayed": 0.7, "result": 0.4}, "golpes_que_param": {"leve": 0, "medio": 0, "forte": 1, "final": 1}},
+  "balao": {"duracao": 2.2},
+  "texto_sequencia": {"duracao": 1.2},
   "enemy_speed": {
     "options": {
       "1x": 1.0,

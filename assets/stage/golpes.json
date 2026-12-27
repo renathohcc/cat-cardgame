@@ -1,0 +1,403 @@
+{
+  "image": "golpes.png",
+  "size": [
+    576,
+    768
+  ],
+  "sprites": {
+    "vira-lata_0": {
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 96
+    },
+    "vira-lata_1": {
+      "x": 96,
+      "y": 0,
+      "w": 96,
+      "h": 96
+    },
+    "vira-lata_2": {
+      "x": 192,
+      "y": 0,
+      "w": 96,
+      "h": 96
+    },
+    "vira-lata_3": {
+      "x": 288,
+      "y": 0,
+      "w": 96,
+      "h": 96
+    },
+    "vira-lata_4": {
+      "x": 384,
+      "y": 0,
+      "w": 96,
+      "h": 96
+    },
+    "vira-lata_5": {
+      "x": 480,
+      "y": 0,
+      "w": 96,
+      "h": 96
+    },
+    "maine-coon_0": {
+      "x": 0,
+      "y": 96,
+      "w": 96,
+      "h": 96
+    },
+    "maine-coon_1": {
+      "x": 96,
+      "y": 96,
+      "w": 96,
+      "h": 96
+    },
+    "maine-coon_2": {
+      "x": 192,
+      "y": 96,
+      "w": 96,
+      "h": 96
+    },
+    "maine-coon_3": {
+      "x": 288,
+      "y": 96,
+      "w": 96,
+      "h": 96
+    },
+    "maine-coon_4": {
+      "x": 384,
+      "y": 96,
+      "w": 96,
+      "h": 96
+    },
+    "maine-coon_5": {
+      "x": 480,
+      "y": 96,
+      "w": 96,
+      "h": 96
+    },
+    "persa_0": {
+      "x": 0,
+      "y": 192,
+      "w": 96,
+      "h": 96
+    },
+    "persa_1": {
+      "x": 96,
+      "y": 192,
+      "w": 96,
+      "h": 96
+    },
+    "persa_2": {
+      "x": 192,
+      "y": 192,
+      "w": 96,
+      "h": 96
+    },
+    "persa_3": {
+      "x": 288,
+      "y": 192,
+      "w": 96,
+      "h": 96
+    },
+    "persa_4": {
+      "x": 384,
+      "y": 192,
+      "w": 96,
+      "h": 96
+    },
+    "persa_5": {
+      "x": 480,
+      "y": 192,
+      "w": 96,
+      "h": 96
+    },
+    "siames_0": {
+      "x": 0,
+      "y": 288,
+      "w": 96,
+      "h": 96
+    },
+    "siames_1": {
+      "x": 96,
+      "y": 288,
+      "w": 96,
+      "h": 96
+    },
+    "siames_2": {
+      "x": 192,
+      "y": 288,
+      "w": 96,
+      "h": 96
+    },
+    "siames_3": {
+      "x": 288,
+      "y": 288,
+      "w": 96,
+      "h": 96
+    },
+    "siames_4": {
+      "x": 384,
+      "y": 288,
+      "w": 96,
+      "h": 96
+    },
+    "siames_5": {
+      "x": 480,
+      "y": 288,
+      "w": 96,
+      "h": 96
+    },
+    "sphynx_0": {
+      "x": 0,
+      "y": 384,
+      "w": 96,
+      "h": 96
+    },
+    "sphynx_1": {
+      "x": 96,
+      "y": 384,
+      "w": 96,
+      "h": 96
+    },
+    "sphynx_2": {
+      "x": 192,
+      "y": 384,
+      "w": 96,
+      "h": 96
+    },
+    "sphynx_3": {
+      "x": 288,
+      "y": 384,
+      "w": 96,
+      "h": 96
+    },
+    "sphynx_4": {
+      "x": 384,
+      "y": 384,
+      "w": 96,
+      "h": 96
+    },
+    "sphynx_5": {
+      "x": 480,
+      "y": 384,
+      "w": 96,
+      "h": 96
+    },
+    "garra_0": {
+      "x": 0,
+      "y": 480,
+      "w": 96,
+      "h": 96
+    },
+    "garra_1": {
+      "x": 96,
+      "y": 480,
+      "w": 96,
+      "h": 96
+    },
+    "garra_2": {
+      "x": 192,
+      "y": 480,
+      "w": 96,
+      "h": 96
+    },
+    "garra_3": {
+      "x": 288,
+      "y": 480,
+      "w": 96,
+      "h": 96
+    },
+    "garra_4": {
+      "x": 384,
+      "y": 480,
+      "w": 96,
+      "h": 96
+    },
+    "garra_5": {
+      "x": 480,
+      "y": 480,
+      "w": 96,
+      "h": 96
+    },
+    "poeira_0": {
+      "x": 0,
+      "y": 576,
+      "w": 96,
+      "h": 96
+    },
+    "poeira_1": {
+      "x": 96,
+      "y": 576,
+      "w": 96,
+      "h": 96
+    },
+    "poeira_2": {
+      "x": 192,
+      "y": 576,
+      "w": 96,
+      "h": 96
+    },
+    "poeira_3": {
+      "x": 288,
+      "y": 576,
+      "w": 96,
+      "h": 96
+    },
+    "poeira_4": {
+      "x": 384,
+      "y": 576,
+      "w": 96,
+      "h": 96
+    },
+    "poeira_5": {
+      "x": 480,
+      "y": 576,
+      "w": 96,
+      "h": 96
+    },
+    "explosao_0": {
+      "x": 0,
+      "y": 672,
+      "w": 96,
+      "h": 96
+    },
+    "explosao_1": {
+      "x": 96,
+      "y": 672,
+      "w": 96,
+      "h": 96
+    },
+    "explosao_2": {
+      "x": 192,
+      "y": 672,
+      "w": 96,
+      "h": 96
+    },
+    "explosao_3": {
+      "x": 288,
+      "y": 672,
+      "w": 96,
+      "h": 96
+    },
+    "explosao_4": {
+      "x": 384,
+      "y": 672,
+      "w": 96,
+      "h": 96
+    },
+    "explosao_5": {
+      "x": 480,
+      "y": 672,
+      "w": 96,
+      "h": 96
+    }
+  },
+  "anims": {
+    "vira-lata": {
+      "efeito": "patada",
+      "frames": [
+        "vira-lata_0",
+        "vira-lata_1",
+        "vira-lata_2",
+        "vira-lata_3",
+        "vira-lata_4",
+        "vira-lata_5"
+      ],
+      "ms": 60,
+      "loop": false
+    },
+    "maine-coon": {
+      "efeito": "espada",
+      "frames": [
+        "maine-coon_0",
+        "maine-coon_1",
+        "maine-coon_2",
+        "maine-coon_3",
+        "maine-coon_4",
+        "maine-coon_5"
+      ],
+      "ms": 55,
+      "loop": false
+    },
+    "persa": {
+      "efeito": "escudo",
+      "frames": [
+        "persa_0",
+        "persa_1",
+        "persa_2",
+        "persa_3",
+        "persa_4",
+        "persa_5"
+      ],
+      "ms": 60,
+      "loop": false
+    },
+    "siames": {
+      "efeito": "sumico",
+      "frames": [
+        "siames_0",
+        "siames_1",
+        "siames_2",
+        "siames_3",
+        "siames_4",
+        "siames_5"
+      ],
+      "ms": 60,
+      "loop": false
+    },
+    "sphynx": {
+      "efeito": "mergulho",
+      "frames": [
+        "sphynx_0",
+        "sphynx_1",
+        "sphynx_2",
+        "sphynx_3",
+        "sphynx_4",
+        "sphynx_5"
+      ],
+      "ms": 60,
+      "loop": false
+    },
+    "garra": {
+      "efeito": "garra",
+      "frames": [
+        "garra_0",
+        "garra_1",
+        "garra_2",
+        "garra_3",
+        "garra_4",
+        "garra_5"
+      ],
+      "ms": 55,
+      "loop": false
+    },
+    "poeira": {
+      "efeito": "poeira",
+      "frames": [
+        "poeira_0",
+        "poeira_1",
+        "poeira_2",
+        "poeira_3",
+        "poeira_4",
+        "poeira_5"
+      ],
+      "ms": 70,
+      "loop": false
+    },
+    "explosao": {
+      "efeito": "explosao",
+      "frames": [
+        "explosao_0",
+        "explosao_1",
+        "explosao_2",
+        "explosao_3",
+        "explosao_4",
+        "explosao_5"
+      ],
+      "ms": 75,
+      "loop": false
+    }
+  }
+}

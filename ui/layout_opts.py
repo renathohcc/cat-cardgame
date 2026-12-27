@@ -5,21 +5,22 @@ import pygame
 
 from ui.theme import W
 
-ROWS = ("musica", "efeitos", "mudo", "tela", "velocidade", "tremor", "voltar")
-LABELS = {"musica": "MÚSICA", "efeitos": "EFEITOS", "mudo": "SOM", "tela": "TELA",
-          "velocidade": "VEL. DO INIMIGO", "tremor": "TREMOR DE TELA", "voltar": ""}
-VOL_ROWS = ("musica", "efeitos")
+ROWS = ("musica", "efeitos", "voz", "mudo", "tela", "velocidade", "tremor", "reduzir", "voltar")
+LABELS = {"musica": "MÚSICA", "efeitos": "EFEITOS", "voz": "VOZ", "mudo": "SOM", "tela": "TELA",
+          "velocidade": "VEL. DO INIMIGO", "tremor": "TREMOR DE TELA", "reduzir": "REDUZIR EFEITOS",
+          "voltar": ""}
+VOL_ROWS = ("musica", "efeitos", "voz")
 BTN_H = 34
 CTRL_X_OFF = 230            # inicio dos controles, relativo ao painel
-ROW_STEP = 48
+ROW_STEP = 42
 
 
 def panel() -> pygame.Rect:
-    return pygame.Rect(W // 2 - 280, 60, 560, 432)
+    return pygame.Rect(W // 2 - 280, 30, 560, 484)
 
 
 def row_y(i: int) -> int:
-    return panel().y + 64 + i * ROW_STEP
+    return panel().y + 58 + i * ROW_STEP
 
 
 LABEL_X = panel().x + 24
@@ -52,14 +53,15 @@ def toggle_rect(i: int) -> pygame.Rect:
 
 def speed_rect(k: int, n: int) -> pygame.Rect:
     w = (300 - 6 * (n - 1)) // max(1, n)
-    return pygame.Rect(_cx() + k * (w + 6), row_y(4), w, BTN_H)
+    return pygame.Rect(_cx() + k * (w + 6), row_y(ROWS.index("velocidade")), w, BTN_H)
 
 
 def back_rect() -> pygame.Rect:
-    return pygame.Rect(W // 2 - 110, row_y(6), 220, 40)
+    return pygame.Rect(W // 2 - 110, row_y(ROWS.index("voltar")), 220, 40)
 
 
-_TOGGLE_ELEM = {2: ("opt_mute",), 3: ("opt_full",), 5: ("opt_shake",)}
+_TOGGLE_ELEM = {ROWS.index("mudo"): ("opt_mute",), ROWS.index("tela"): ("opt_full",),
+                ROWS.index("tremor"): ("opt_shake",), ROWS.index("reduzir"): ("opt_reduce",)}
 
 
 def hit_test(pos: tuple[int, int], speeds: list[str]) -> tuple | None:
@@ -84,7 +86,9 @@ def row_of(elem: tuple) -> int:
     kind = elem[0]
     if kind in ("opt_vol", "opt_vol_set"):
         return ROWS.index(elem[1])
-    return {"opt_mute": 2, "opt_full": 3, "opt_speed": 4, "opt_shake": 5, "opt_back": 6}.get(kind, 0)
+    row = {"opt_mute": "mudo", "opt_full": "tela", "opt_speed": "velocidade", "opt_shake": "tremor",
+           "opt_reduce": "reduzir", "opt_back": "voltar"}.get(kind, "musica")
+    return ROWS.index(row)
 
 
 # ------------------------------------------------------------------ pausa

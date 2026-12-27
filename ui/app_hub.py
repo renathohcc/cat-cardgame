@@ -91,6 +91,8 @@ async def _run(seed: int, save_path: Path | str | None, scene: str | None, hora:
                     duel.space_key()
                 elif duel is not None and ev.key == pygame.K_e:
                     duel.request_end_turn()
+                elif duel is not None and ev.key == pygame.K_l:
+                    duel.toggle_log()
             elif ev.type == pygame.MOUSEBUTTONDOWN:
                 pos = internal(ev.pos)
                 if ev.button == 1:
@@ -137,12 +139,14 @@ async def _run(seed: int, save_path: Path | str | None, scene: str | None, hora:
         shell.sync(ui)
         if hub.rc is not None and hub.rc.duel_ctrl is not None:
             hub.rc.duel_ctrl.enemy_speed = ui.enemy_speed
+            hub.rc.duel_ctrl.reduce_effects = ui.reduce_effects
             if not shell.paused:
                 hub.rc.duel_ctrl.speed = 6.0 if pygame.key.get_pressed()[pygame.K_SPACE] else 1.0
         if not shell.paused:                         # pausa: nem turno, nem animacao, nem relogio
             hub.update(dt)
             ui.t += dt
-        audio.music(hub.audio_context())
+        on_duel = hub.mode == "run" and hub.rc is not None and hub.rc.screen == "duel"
+        audio.scene_music(hub.audio_context(), hub.rc.duel_ctrl if on_duel else None)
         audio.update(dt)
         shell.tick(dt)
         draw_hub_frame(canvas, hub, ui)

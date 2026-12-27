@@ -1,0 +1,61 @@
+{
+  "personagem": "tonho",
+  "variacao_do_jogo": "A",
+  "falas": {
+    "entrada_1": "Hoje a sorte muda, escuta só!",
+    "entrada_2": "Cuidado, esse gato é quase treinado.",
+    "carta_forte_1": "Agora vai!",
+    "carta_forte_2": "Sai, meu campeão!",
+    "golpe_no_lider_1": "Ai, meu bigode!",
+    "golpe_no_lider_2": "Isso doeu na alma!",
+    "perde_gato_1": "Ele só foi cochilar.",
+    "perde_gato_2": "Poxa, esse era bom...",
+    "lider_em_perigo_1": "Calma, calma, calma!",
+    "lider_em_perigo_2": "Era pra ser fácil!",
+    "golpe_final_1": "Finalmente, sorte!",
+    "golpe_final_2": "Toma essa!",
+    "vitoria_1": "Eu ganhei?! Eu ganhei!",
+    "derrota_1": "De novo, não..."
+  },
+  "amostra": {
+    "entrada_1": "entrada",
+    "golpe_no_lider_1": "golpe",
+    "perde_gato_1": "perde",
+    "vitoria_1": "vitoria"
+  },
+  "variacoes": {
+    "A": {
+      "descricao": "Azarado animado: voz cadu, tom um pouco acima, fala solta e levemente apressada.",
+      "voz": "cadu",
+      "base": {"semitons": 2.5, "duracao": 0.95, "noise_scale": 0.7, "noise_w": 0.8},
+      "momentos": {
+        "golpe_no_lider": {"semitons": 4.5, "duracao": 0.95},
+        "perde_gato": {"semitons": 1.0, "duracao": 1.12},
+        "vitoria": {"semitons": 3.5, "duracao": 0.92},
+        "lider_em_perigo": {"semitons": 4.5, "duracao": 0.95},
+        "golpe_final": {"semitons": 3.5, "duracao": 0.92},
+        "derrota": {"semitons": 1.0, "duracao": 1.12}
+      }
+    },
+    "B": {
+      "descricao": "Desenho animado: voz jeff, bem aguda e rápida, o mais caricato dos três.",
+      "voz": "jeff",
+      "base": {"semitons": 5.0, "duracao": 0.9, "noise_scale": 0.75, "noise_w": 0.9},
+      "momentos": {
+        "golpe_no_lider": {"semitons": 7.0, "duracao": 0.92},
+        "perde_gato": {"semitons": 4.0, "duracao": 1.05},
+        "vitoria": {"semitons": 6.0, "duracao": 0.86}
+      }
+    },
+    "C": {
+      "descricao": "Azarado murcho: voz jeff, tom abaixo e arrastado, resignado; sobe só no golpe e na vitória.",
+      "voz": "jeff",
+      "base": {"semitons": -1.0, "duracao": 1.15, "noise_scale": 0.6, "noise_w": 0.7},
+      "momentos": {
+        "golpe_no_lider": {"semitons": 2.0, "duracao": 1.05},
+        "perde_gato": {"semitons": -2.0, "duracao": 1.3},
+        "vitoria": {"semitons": 2.0, "duracao": 1.0}
+      }
+    }
+  }
+}

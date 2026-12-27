@@ -57,3 +57,15 @@ Licenca CC0: https://creativecommons.org/publicdomain/zero/1.0/ . Licencas confe
 | music/duelo_chefe.ogg | Boss Battle (loop) ([link](https://opengameart.org/content/boss-battle-loop)) `boss_battle_loop_0.mp3` | Pro Sensory (Alex McCulloch) | CC0 1.0 | mono 44,1 kHz, aparado, -20.0 LUFS, costura de loop (crossfade fim->inicio) |
 | music/vitoria.ogg | Victory Fanfare Short ([link](https://opengameart.org/content/victory-fanfare-short)) `Heavy_ConceptB.wav` | cynicmusic | CC0 1.0 | mono 44,1 kHz, aparado, -20.0 LUFS, fade-out 1.0 s |
 | music/derrota.ogg | Game over short jingle ([link](https://opengameart.org/content/game-over-short-jingle)) `Game over jingle_0.ogg` | Kosmo The Cat | CC0 1.0 | mono 44,1 kHz, aparado, -20.0 LUFS, fade-out 0.8 s |
+
+## Etapa A: camadas do duelo e voz do Tonho (2026-12-26)
+
+As tres camadas sao composicao e sintese proprias (`assets/tools/gerar_musica.py`, proposta v2 A escolhida pelo Renatho), sem amostras, faixas ou downloads de terceiros. Tocam juntas, em sincronia e em laco (3136000 amostras = 40 compassos a 135 BPM, re menor com swing).
+
+| arquivo final | fonte / arquivo original | autor | licenca | alteracoes |
+|---|---|---|---|---|
+| music/duelo_camada_base.ogg | composicao propria, `gerar_musica.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -22 LUFS, laco ciclico |
+| music/duelo_camada_percussao.ogg | composicao propria, `gerar_musica.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -23,5 LUFS, laco ciclico |
+| music/duelo_camada_tensao.ogg | composicao propria, `gerar_musica.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -24 LUFS, laco ciclico |
+
+Voz (`voz/tonho/*.ogg`, 14 falas): **gerada por IA no ElevenLabs (elevenlabs.io), plano GRATUITO**. **Somente uso nao comercial; exige credito ao ElevenLabs** ("elevenlabs.io" ou "11.ai" no titulo ao publicar). O jogo fica gratuito e nao comercial enquanto estas falas estiverem nele (decisao do dono, 2026-12-27). Fonte: https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform . Mono 44,1 kHz, -16 LUFS (`assets/tools/importar_voz.py`). O aviso de CC0 no topo deste arquivo **nao** vale para estas falas. As falas anteriores, do Piper, nao sao usadas no jogo.

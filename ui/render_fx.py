@@ -3,9 +3,11 @@ entrada do chefe e tremor de tela. So desenha; o tempo/estado vem do Controller 
 intensidades de ui_timing.json (via `ctrl.timing`). Coordenadas sempre inteiras."""
 from __future__ import annotations
 
+import math
+
 import pygame
 
-from ui import anim, collar_icons as CI, font, layout as L, mania as M, sprites
+from ui import anim, assets, collar_icons as CI, font, layout as L, mania as M, sprites, stage
 from ui.render import (
     DARK, border, draw_card, mix_c, outlined, pill, tint,
 )
@@ -25,9 +27,26 @@ def _of(ctrl, kind: str) -> list:
 
 # ------------------------------------------------------------------ campo: investida e respiracao
 def lunge_offset(f, tm) -> tuple[int, int]:
+    """Investida com recuo antes do bote; movimento "sumico" some e aparece, "mergulho" vem
+    por cima (intensidades em `ui_timing.json` `estilos`)."""
     src = fx_rect(f.side, f.slot).center
     dst = fx_rect(f.to_side, f.to_slot).center
-    dx, dy = anim.lunge_offset(src, dst, f.age, f.life, f.data if f.data is not None else tm.lunge.reach)
+    reach = f.data if f.data is not None else tm.lunge.reach
+    p = anim.clamp01(f.age / f.life) if f.life > 0 else 1.0
+    st = tm.estilos
+    if f.style == "sumico" and p < st.sumico.volta_em:
+        full = 0.0 if p < st.sumico.salta_em else reach
+        dx, dy = round((dst[0] - src[0]) * full), round((dst[1] - src[1]) * full)
+    else:
+        dx, dy = anim.lunge_offset(src, dst, f.age, f.life, reach)
+    dist = math.dist(src, dst) or 1.0
+    wind = anim.IMPACT_FRAC * st.impulso_fracao                   # primeira parte do caminho: toma impulso
+    if f.recoil and p < wind and f.style != "sumico":
+        back = f.recoil * math.sin(math.pi * p / wind)
+        dx -= round((dst[0] - src[0]) / dist * back)
+        dy -= round((dst[1] - src[1]) / dist * back)
+    if f.style == "mergulho" and p < anim.IMPACT_FRAC:
+        dy -= round(st.mergulho.altura * math.sin(math.pi * p / anim.IMPACT_FRAC))
     top = fx_rect(f.side, f.slot).y + dy                    # a carta nunca sai pela borda da tela
     return dx, dy + max(0, -top) - max(0, top + L.CARD_H - H)
 
@@ -44,6 +63,14 @@ def field_offsets(ctrl, ui) -> dict[tuple[str, int], tuple[int, int]]:
     for f in _of(ctrl, "lunge"):
         if (f.side, f.slot) in out:
             out[(f.side, f.slot)] = lunge_offset(f, tm)
+    for f in _of(ctrl, "push"):                      # o alvo e empurrado para longe de quem bateu
+        if (f.side, f.slot) in out:
+            src, dst = fx_rect(*f.data).center, fx_rect(f.side, f.slot).center
+            dist = math.dist(src, dst) or 1.0
+            k = f.amount * (1.0 - anim.ease_out(f.age / f.life))
+            dx, dy = out[(f.side, f.slot)]
+            out[(f.side, f.slot)] = (dx + round((dst[0] - src[0]) / dist * k),
+                                     dy + round((dst[1] - src[1]) / dist * k))
     return out
 
 
@@ -52,8 +79,13 @@ def lunging(ctrl) -> set[tuple[str, int]]:
 
 
 def hidden_slots(ctrl) -> set[tuple[str, int]]:
-    """Slots cujo gato ainda esta 'em voo' (carta jogada em arco, ou correndo dos Zoomies)."""
-    return {(f.side, f.slot) for f in ctrl.fx if f.kind in ("play", "move")}
+    """Slots cujo gato ainda esta 'em voo' (carta jogada em arco, ou correndo dos Zoomies) ou
+    sumido no meio do bote (movimento "sumico")."""
+    hidden = {(f.side, f.slot) for f in ctrl.fx if f.kind in ("play", "move")}
+    gone = ctrl.timing.estilos.sumico
+    hidden |= {(f.side, f.slot) for f in ctrl.fx if f.kind == "lunge" and f.style == "sumico"
+               and gone.some_de < f.age / f.life < gone.some_ate}
+    return hidden
 
 
 # ------------------------------------------------------------------ efeitos por tipo
@@ -134,11 +166,15 @@ def draw_move(surf: pygame.Surface, ctrl, f) -> None:
 
 
 def draw_mania_fx(surf: pygame.Surface, f) -> None:
-    """Aviso da mania sobre o gato: icone + nome (ou o fim do estado), na metade de baixo."""
+    """Aviso da mania FORA do gato: acima da carta do inimigo, abaixo da carta do jogador."""
     r = fx_rect(f.side, f.slot)
     pr = pygame.Rect(0, 0, font.width(f.text) + 32, 24)     # nome numa linha, mais larga que a carta
-    lift = 22 if f.slot % 2 else 0                          # vizinhos nao se cobrem
-    pr.center = (r.centerx, r.y + 68 - lift - round(6 * anim.ease_out(f.age / 0.2)))
+    lift = 24 if f.slot % 2 else 0                          # vizinhos nao se cobrem
+    rise = round(4 * anim.ease_out(f.age / 0.2))
+    if f.side == "enemy":
+        pr.center = (r.centerx, r.y - 9 - lift - rise)
+    else:
+        pr.center = (r.centerx, r.bottom + 14 + lift - rise)
     pr.clamp_ip(pygame.Rect(2, 2, W - 4, H - 4))
     pill(surf, pr, 240)
     border(surf, pr, M.color(f.data), 2)
@@ -160,11 +196,52 @@ def draw_collar_fx(surf: pygame.Surface, f) -> None:
     font.draw(surf, f.text, pr.x + 25, pr.centery - font.CAP_H // 2, (255, 255, 255))
 
 
-def draw_fx(surf: pygame.Surface, ctrl) -> None:
+def draw_golpe(surf: pygame.Surface, f) -> None:
+    """Efeito pintado do golpe (patada, espada, escudo, poeira, explosao...) no centro da arte."""
+    frame = assets.hit_frame(f.color, f.age)
+    if frame is None:
+        return
+    r = fx_rect(f.side, f.slot)
+    center = r.center if f.slot is None else (r.centerx, r.y + 49)
+    if f.data:
+        frame = pygame.transform.flip(frame, True, False)
+    if f.amount > 1:
+        frame = pygame.transform.scale(frame, (frame.get_width() * f.amount, frame.get_height() * f.amount))
+    dst = frame.get_rect(center=center)
+    dst.top = max(dst.top, -24)                  # a explosao no Lider do alto nao some pela borda
+    surf.blit(frame, dst)
+
+
+def draw_flashes(surf: pygame.Surface, ctrl) -> None:
+    """Clarao no gato/Lider atingido; acompanha o gato que esta no meio do bote ou empurrado."""
+    moved = {(m.side, m.slot) for m in ctrl.fx if m.kind in ("lunge", "push")}
+    offs = field_offsets(ctrl, _Still()) if moved else {}
+    for f in ctrl.fx:
+        if f.kind != "flash" or f.age < 0:
+            continue
+        r = fx_rect(f.side, f.slot)
+        if (f.side, f.slot) in moved:
+            r = r.move(offs.get((f.side, f.slot), (0, 0)))
+        col = (255, 255, 255) if f.color == "bad" else C["buff" if f.color == "buff" else "good"]
+        tint(surf, r, col, int((150 if f.color == "bad" else 200) * (1 - f.age / f.life)))
+
+
+class _Still:
+    t = 0.0
+
+
+def draw_fx(surf: pygame.Surface, ctrl, reduce: bool = False) -> None:
     for f in ctrl.fx:
         if f.kind == "move":
             draw_move(surf, ctrl, f)
+    if not reduce:
+        draw_flashes(surf, ctrl)
     for f in ctrl.fx:
+        if f.kind == "golpe" and f.age >= 0:
+            draw_golpe(surf, f)
+    for f in ctrl.fx:
+        if f.age < 0 or f.kind in ("golpe", "push", "flash"):  # ainda na fila / desenhados antes
+            continue
         k = f.age / f.life
         if f.kind == "tag":
             draw_tag_fx(surf, f, k)
@@ -178,10 +255,7 @@ def draw_fx(surf: pygame.Surface, ctrl) -> None:
         if f.kind in ("lunge", "draw", "gems", "move", "mania", "collar"):   # desenhados em outro passo
             continue
         r = fx_rect(f.side, f.slot)
-        if f.kind == "flash":
-            col = (255, 255, 255) if f.color == "bad" else C["buff" if f.color == "buff" else "good"]
-            tint(surf, r, col, int(200 * (1 - k)))
-        elif f.kind == "float":
+        if f.kind == "float":
             draw_number(surf, ctrl, f, r)
         elif f.kind == "poof":
             draw_poof(surf, ctrl, f, r)
@@ -198,6 +272,8 @@ def draw_fx(surf: pygame.Surface, ctrl) -> None:
 
 
     for f in ctrl.fx:                                       # por cima dos numeros e flashes
+        if f.age < 0:
+            continue
         if f.kind == "mania":
             draw_mania_fx(surf, f)
         elif f.kind == "collar":
@@ -290,5 +366,5 @@ def shaken(surf: pygame.Surface, ctrl, enabled: bool, draw) -> None:
         _buf = pygame.Surface(surf.get_size())
     draw(_buf)
     from ui.render import board_surface
-    surf.blit(board_surface(), (0, 0))
+    surf.blit(board_surface(stage.scenario(ctrl.enemy_id)), (0, 0))
     surf.blit(_buf, off)

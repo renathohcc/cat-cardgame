@@ -16,6 +16,7 @@ from ui import audio, font, layout_opts as LO, timing as timing_mod, widgets as 
 from ui.theme import C
 
 KEY_SHAKE, KEY_SPEED, KEY_FULL = "screen_shake", "enemy_speed", "fullscreen"
+KEY_REDUCE = "reduzir_efeitos"      # sem tremor, sem clarao, sem camera lenta
 SPEED_LABEL = {"1x": "1X", "2x": "2X", "rapido": "RÁPIDO"}
 
 
@@ -30,7 +31,7 @@ def default_speed() -> str:
 def parse_prefs(raw: dict) -> dict:
     """Valida as chaves das opcoes; o que faltar ou vier invalido fica de fora (usa o padrao)."""
     out: dict = {}
-    for key in (KEY_SHAKE, KEY_FULL):
+    for key in (KEY_SHAKE, KEY_FULL, KEY_REDUCE):
         if isinstance(raw.get(key), bool):
             out[key] = raw[key]
     if raw.get(KEY_SPEED) in speed_keys():
@@ -46,6 +47,7 @@ class Options:
         self.shake = True
         self.speed = default_speed()
         self.fullscreen = False
+        self.reduce = False
         if load:
             self.load()
 
@@ -59,13 +61,18 @@ class Options:
         self.shake = p.get(KEY_SHAKE, True)
         self.speed = p.get(KEY_SPEED, default_speed())
         self.fullscreen = p.get(KEY_FULL, False)
+        self.reduce = p.get(KEY_REDUCE, False)
 
     def save(self) -> bool:
         return audio.write_prefs(self.path, {KEY_SHAKE: self.shake, KEY_SPEED: self.speed,
-                                             KEY_FULL: self.fullscreen})
+                                             KEY_FULL: self.fullscreen, KEY_REDUCE: self.reduce})
 
     def set_shake(self, v: bool) -> None:
         self.shake = bool(v)
+        self.save()
+
+    def set_reduce(self, v: bool) -> None:
+        self.reduce = bool(v)
         self.save()
 
     def set_speed(self, key: str) -> None:
@@ -85,6 +92,7 @@ class Options:
     def apply(self, ui) -> None:
         """Liga as opcoes no estado de desenho (`UIState`); os loops copiam `enemy_speed` ao Controller."""
         ui.screen_shake = self.shake
+        ui.reduce_effects = self.reduce
         ui.enemy_speed = self.speed
 
 
@@ -137,6 +145,8 @@ class OptionsScreen:
             o.set_speed(elem[1])
         elif kind == "opt_shake":
             o.set_shake(not o.shake)
+        elif kind == "opt_reduce":
+            o.set_reduce(not o.reduce)
 
     def key(self, key: int) -> str | None:
         """Setas movem o foco/ajustam, Enter/Espaco ativa, Esc volta. Devolve "back" ou None."""
@@ -159,9 +169,10 @@ class OptionsScreen:
 
     def _enter_elem(self) -> tuple:
         row = self._row()
-        if row in ("musica", "efeitos"):
+        if row in LO.VOL_ROWS:
             return ("opt_vol", row, 1)
         return {"mudo": ("opt_mute",), "tela": ("opt_full",), "tremor": ("opt_shake",),
+                "reduzir": ("opt_reduce",),
                 "voltar": ("opt_back",)}.get(row, ("opt_speed", self._next_speed()))
 
     def _next_speed(self) -> str:
@@ -170,7 +181,7 @@ class OptionsScreen:
 
     def _arrow(self, d: int) -> None:
         row = self._row()
-        if row in ("musica", "efeitos"):
+        if row in LO.VOL_ROWS:
             audio.manager().adjust_volume(row, d)
         elif row == "velocidade":
             self.options.step_speed(d)
@@ -181,6 +192,8 @@ class OptionsScreen:
                 self.toggle_fullscreen()
         elif row == "tremor":
             self.options.set_shake(d > 0)
+        elif row == "reduzir":
+            self.options.set_reduce(d > 0)
         else:
             return
         audio.sfx("ui_click")
@@ -206,10 +219,13 @@ class OptionsScreen:
             font.draw(surf, LO.LABELS[row], LO.LABEL_X, y + (LO.BTN_H - font.CAP_H) // 2,
                       C["warn"] if lit else C["text"], 1)
         self._draw_volumes(surf, mouse, mgr)
-        self._draw_toggle(surf, 2, mouse, "MUDO" if mgr.muted else "SOM LIGADO", mgr.muted, bad=True)
-        self._draw_toggle(surf, 3, mouse, "TELA CHEIA" if self.fullscreen_on() else "JANELA", self.fullscreen_on())
+        row = LO.ROWS.index
+        self._draw_toggle(surf, row("mudo"), mouse, "MUDO" if mgr.muted else "SOM LIGADO", mgr.muted, bad=True)
+        self._draw_toggle(surf, row("tela"), mouse, "TELA CHEIA" if self.fullscreen_on() else "JANELA",
+                          self.fullscreen_on())
         self._draw_speed(surf, mouse)
-        self._draw_toggle(surf, 5, mouse, "LIGADO" if o.shake else "DESLIGADO", o.shake)
+        self._draw_toggle(surf, row("tremor"), mouse, "LIGADO" if o.shake else "DESLIGADO", o.shake)
+        self._draw_toggle(surf, row("reduzir"), mouse, "LIGADO" if o.reduce else "DESLIGADO", o.reduce)
         Wd.button(surf, LO.back_rect(), "VOLTAR", mouse, scale=2, focus=focus_on and self.focus == len(LO.ROWS) - 1)
         font.draw(surf, "SETAS: escolher/ajustar   ENTER: ativar   ESC: voltar", panel.centerx, panel.bottom - 20,
                   C["dim"], 1, "center")

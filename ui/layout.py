@@ -4,7 +4,7 @@ Geometria (a arte do tabuleiro final deve respeitar estes retangulos; ver report
     lider inimigo   y   2..58 (placa pintada x372..628, retrato 64x56 em x448)      campo inimigo  y  62..186      (5 cartas 120x124, passo 128)
     campo jogador   y 194..318     lider jogador  y 322..378
     faixa da mao    y 382..540     (cartas em y 398..522 + arco; nada mais invade esta faixa)
-    colunas laterais: esquerda x 4..156 (turno, info, registro, mensagem);
+    colunas laterais: esquerda x 4..156 (turno, info, botao REGISTRO, rival grande, mensagem);
                       direita x 804..956 (baralho inimigo, FIM DE TURNO, baralho, energia).
 """
 from __future__ import annotations
@@ -123,15 +123,35 @@ def turn_rect() -> pygame.Rect:
 
 
 def info_rect() -> pygame.Rect:
-    return pygame.Rect(LEFT_X, 50, LEFT_W, 50)
+    """Energia do rival, numa linha (o botao REGISTRO divide o mesmo recorte pintado)."""
+    return pygame.Rect(LEFT_X, 50, LEFT_W, 24)
 
 
 def log_rect() -> pygame.Rect:
-    return pygame.Rect(LEFT_X, 104, LEFT_W, 228)
+    """Botao REGISTRO (o registro abre por cima, em `log_panel_rect`)."""
+    return pygame.Rect(LEFT_X, 76, LEFT_W, 22)
+
+
+def log_panel_rect() -> pygame.Rect:
+    return pygame.Rect(220, 40, 520, 340)
+
+
+RIVAL_POS = (-22, 86)            # canto do busto 200x260; a coluna recorta o excesso
+
+
+def rival_rect() -> pygame.Rect:
+    """Parte visivel do rival grande (coluna esquerda, da cintura para cima)."""
+    return pygame.Rect(0, RIVAL_POS[1], FIELD_X, 260)
+
+
+def balloon_rect() -> pygame.Rect:
+    """Area maxima do balao de fala: sobre o casaco do rival, sem cobrir o rosto."""
+    return pygame.Rect(LEFT_X, 222, LEFT_W, 82)
 
 
 def message_rect() -> pygame.Rect:
-    return pygame.Rect(LEFT_X, 336, LEFT_W, 42)
+    """Faixa propria da dica, abaixo do rival (nao escreve por cima dele)."""
+    return pygame.Rect(LEFT_X, 346, LEFT_W, 34)
 
 
 def enemy_pile_rect() -> pygame.Rect:
@@ -192,6 +212,8 @@ def hit_test(pos: tuple[int, int], n_hand: int, *, final: bool = False,
             return ("pass_no",)
     if pass_rect().collidepoint(pos):
         return ("pass",)
+    if log_rect().collidepoint(pos):
+        return ("log",)
     for side in ("enemy", "player"):
         if leader_rect(side).collidepoint(pos):
             return ("leader", side)
@@ -213,6 +235,8 @@ def rect_of(elem: tuple, n_hand: int = 0) -> pygame.Rect | None:
         return hand_rect(elem[1], n_hand)
     if elem[0] == "pass":
         return pass_rect()
+    if elem[0] == "log":
+        return log_rect()
     if elem[0] == "pass_yes":
         return pass_yes_rect()
     if elem[0] == "pass_no":

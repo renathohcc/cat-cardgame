@@ -90,6 +90,8 @@ async def _run(seed: int, enemy: str | None = None, scene: str | None = None) ->
                     ctrl.space_key()
                 elif ev.key == pygame.K_e:
                     ctrl.request_end_turn()
+                elif ev.key == pygame.K_l:
+                    ctrl.toggle_log()
                 elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and ctrl.final_visible:
                     ctrl.again()
                 elif ev.key == pygame.K_r and ctrl.final_visible:
@@ -125,11 +127,12 @@ async def _run(seed: int, enemy: str | None = None, scene: str | None = None) ->
             running = False
         shell.sync(ui)
         ctrl.enemy_speed = ui.enemy_speed
+        ctrl.reduce_effects = ui.reduce_effects
         if not shell.paused:                         # pausa: nem turno, nem animacao, nem relogio
             ctrl.speed = 6.0 if pygame.key.get_pressed()[pygame.K_SPACE] else 1.0
             ctrl.update(dt)
             ui.t += dt
-        audio.music("duelo_chefe" if ctrl.enemy and ctrl.enemy.get("tipo") == "chefe" else "duelo")
+        audio.scene_music("duelo_chefe" if ctrl.enemy and ctrl.enemy.get("tipo") == "chefe" else "duelo", ctrl)
         audio.update(dt)
         shell.tick(dt)
         draw_frame(canvas, ctrl, ui)

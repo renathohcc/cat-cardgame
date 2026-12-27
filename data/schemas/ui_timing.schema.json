@@ -4,7 +4,9 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "beats", "lunge", "hitstop", "shake", "damage_number", "poof",
-               "hand", "breathing", "turn_banner", "boss_intro", "energy", "fade", "economy", "enemy_speed"],
+               "hand", "breathing", "turn_banner", "boss_intro", "energy", "fade", "economy", "enemy_speed",
+               "golpe", "mania", "turno_rival", "balao", "texto_sequencia",
+               "duelo", "palco", "impacto", "estilos", "audio"],
   "$defs": {
     "nonneg": {"type": "number", "minimum": 0},
     "positive": {"type": "number", "exclusiveMinimum": 0},
@@ -16,6 +18,39 @@
       "properties": {
         "amplitude": {"$ref": "#/$defs/nonneg"},
         "duration": {"$ref": "#/$defs/nonneg"}
+      }
+    },
+    "pixels": {"type": "integer", "minimum": 0},
+    "nivel_golpe": {
+      "type": "object",
+      "required": ["recuo", "investida", "pausa", "tremor_amplitude", "tremor_duracao", "empurrao"],
+      "properties": {
+        "recuo": {"$ref": "#/$defs/pixels"},
+        "investida": {"$ref": "#/$defs/positive"},
+        "pausa": {"$ref": "#/$defs/nonneg"},
+        "tremor_amplitude": {"$ref": "#/$defs/pixels"},
+        "tremor_duracao": {"$ref": "#/$defs/nonneg"},
+        "empurrao": {"$ref": "#/$defs/pixels"},
+        "camera_lenta_fator": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "camera_lenta_duracao": {"$ref": "#/$defs/positive"}
+      }
+    },
+    "nivel_golpe_comum": {
+      "$ref": "#/$defs/nivel_golpe",
+      "properties": {"camera_lenta_fator": false, "camera_lenta_duracao": false},
+      "unevaluatedProperties": false
+    },
+    "nivel_golpe_final": {
+      "$ref": "#/$defs/nivel_golpe",
+      "required": ["camera_lenta_fator", "camera_lenta_duracao"],
+      "unevaluatedProperties": false
+    },
+    "so_duracao": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duracao"],
+      "properties": {
+        "duracao": {"$ref": "#/$defs/positive"}
       }
     }
   },
@@ -161,6 +196,33 @@
         "area_toast": {"$ref": "#/$defs/nonneg"}
       }
     },
+    "golpe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leve", "medio", "forte", "final"],
+      "properties": {
+        "leve": {"$ref": "#/$defs/nivel_golpe_comum"},
+        "medio": {"$ref": "#/$defs/nivel_golpe_comum"},
+        "forte": {"$ref": "#/$defs/nivel_golpe_comum"},
+        "final": {"$ref": "#/$defs/nivel_golpe_final"}
+      }
+    },
+    "mania": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["atraso"],
+      "properties": {
+        "atraso": {"$ref": "#/$defs/nonneg"}
+      }
+    },
+    "turno_rival": {"type": "object", "additionalProperties": false, "required": ["alvo", "aceleracao_max", "espera_fracao", "beats", "golpes_que_param"], "properties": {"alvo": {"$ref": "#/$defs/positive"}, "aceleracao_max": {"type": "number", "minimum": 1}, "espera_fracao": {"$ref": "#/$defs/nonneg"}, "beats": {"type": "object", "additionalProperties": false, "required": ["turn", "CatPlayed", "EffectPlayed", "result"], "properties": {"turn": {"$ref": "#/$defs/nonneg"}, "CatPlayed": {"$ref": "#/$defs/nonneg"}, "EffectPlayed": {"$ref": "#/$defs/nonneg"}, "result": {"$ref": "#/$defs/nonneg"}}}, "golpes_que_param": {"type": "object", "additionalProperties": false, "required": ["leve", "medio", "forte", "final"], "properties": {"leve": {"type": "integer", "minimum": 0, "maximum": 1}, "medio": {"type": "integer", "minimum": 0, "maximum": 1}, "forte": {"type": "integer", "minimum": 0, "maximum": 1}, "final": {"type": "integer", "minimum": 0, "maximum": 1}}}}},
+    "duelo": {"type": "object", "additionalProperties": false, "required": ["dado", "espera_ia"], "properties": {"dado": {"$ref": "#/$defs/nonneg"}, "espera_ia": {"$ref": "#/$defs/nonneg"}}},
+    "palco": {"type": "object", "additionalProperties": false, "required": ["numero_intervalo", "rosto_atingido", "plateia"], "properties": {"numero_intervalo": {"$ref": "#/$defs/nonneg"}, "rosto_atingido": {"$ref": "#/$defs/nonneg"}, "plateia": {"$ref": "#/$defs/nonneg"}}},
+    "impacto": {"type": "object", "additionalProperties": false, "required": ["garra_atraso", "poeira_atraso", "explosao_atraso", "explosao_escala", "empurrao_duracao"], "properties": {"garra_atraso": {"$ref": "#/$defs/nonneg"}, "poeira_atraso": {"$ref": "#/$defs/nonneg"}, "explosao_atraso": {"$ref": "#/$defs/nonneg"}, "explosao_escala": {"type": "integer", "minimum": 1}, "empurrao_duracao": {"$ref": "#/$defs/nonneg"}}},
+    "estilos": {"type": "object", "additionalProperties": false, "required": ["impulso_fracao", "sumico", "mergulho"], "properties": {"impulso_fracao": {"$ref": "#/$defs/fraction"}, "sumico": {"type": "object", "additionalProperties": false, "required": ["salta_em", "volta_em", "some_de", "some_ate"], "properties": {"salta_em": {"$ref": "#/$defs/fraction"}, "volta_em": {"$ref": "#/$defs/fraction"}, "some_de": {"$ref": "#/$defs/fraction"}, "some_ate": {"$ref": "#/$defs/fraction"}}}, "mergulho": {"type": "object", "additionalProperties": false, "required": ["altura"], "properties": {"altura": {"$ref": "#/$defs/pixels"}}}}},
+    "audio": {"type": "object", "additionalProperties": false, "required": ["voz_volume", "camada_fade", "tom_sequencia"], "properties": {"voz_volume": {"$ref": "#/$defs/fraction"}, "camada_fade": {"$ref": "#/$defs/positive"}, "tom_sequencia": {"type": "object", "additionalProperties": false, "required": ["2", "3"], "properties": {"2": {"$ref": "#/$defs/positive"}, "3": {"$ref": "#/$defs/positive"}}}}},
+    "balao": {"$ref": "#/$defs/so_duracao"},
+    "texto_sequencia": {"$ref": "#/$defs/so_duracao"},
     "enemy_speed": {
       "type": "object",
       "additionalProperties": false,

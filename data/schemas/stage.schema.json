@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Palco do duelo: golpes, sequência, camadas de música, rivais e falas",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "golpes", "desesperado_ate_pct", "sequencia", "musica", "cenario_padrao", "racas",
+               "rivais"],
+  "$defs": {
+    "pct": {"type": "integer", "minimum": 1, "maximum": 100},
+    "positive_int": {"type": "integer", "minimum": 1},
+    "musica_path": {"type": "string", "pattern": "^music/[a-z0-9_]+\\.ogg$"},
+    "linha": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["texto", "audio"],
+      "properties": {
+        "texto": {"type": "string", "pattern": "^\\S+( \\S+){0,5}$"},
+        "audio": {"type": "string", "pattern": "^voz/[a-z0-9_-]+/[a-z0-9_]+_[0-9]+\\.ogg$"}
+      }
+    },
+    "momento": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chance", "expressao", "linhas"],
+      "properties": {
+        "chance": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "uma_vez": {"type": "boolean"},
+        "expressao": {"enum": ["normal", "provocando", "atingido", "desesperado"]},
+        "linhas": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/linha"}}
+      }
+    },
+    "momento_duas_linhas": {
+      "$ref": "#/$defs/momento",
+      "properties": {"linhas": {"minItems": 2, "maxItems": 2}}
+    },
+    "momento_uma_linha": {
+      "$ref": "#/$defs/momento",
+      "properties": {"linhas": {"maxItems": 1}}
+    },
+    "raca": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["efeito", "miado", "movimento"],
+      "properties": {
+        "efeito": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+        "miado": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+        "movimento": {"enum": ["bote", "sumico", "mergulho"]},
+        "espelhar": {"enum": ["nunca", "alvo_a_esquerda", "alvo_a_direita"]}
+      }
+    },
+    "rival": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["retrato", "cenario", "max_vozes_por_turno", "carta_forte_custo", "falas"],
+      "properties": {
+        "retrato": {"type": "string", "pattern": "^rivals/[a-z0-9_-]+$"},
+        "cenario": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+        "max_vozes_por_turno": {"$ref": "#/$defs/positive_int"},
+        "carta_forte_custo": {"$ref": "#/$defs/positive_int"},
+        "falas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entrada", "carta_forte", "golpe_no_lider", "perde_gato", "lider_em_perigo",
+                       "golpe_final", "vitoria", "derrota"],
+          "properties": {
+            "entrada": {"$ref": "#/$defs/momento_duas_linhas"},
+            "carta_forte": {"$ref": "#/$defs/momento_duas_linhas"},
+            "golpe_no_lider": {"$ref": "#/$defs/momento_duas_linhas"},
+            "perde_gato": {"$ref": "#/$defs/momento_duas_linhas"},
+            "lider_em_perigo": {"$ref": "#/$defs/momento_duas_linhas"},
+            "golpe_final": {"$ref": "#/$defs/momento_duas_linhas"},
+            "vitoria": {"$ref": "#/$defs/momento_uma_linha"},
+            "derrota": {"$ref": "#/$defs/momento_uma_linha"}
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "version": {"const": 1},
+    "golpes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leve_ate", "medio_ate"],
+      "properties": {
+        "leve_ate": {"$ref": "#/$defs/positive_int"},
+        "medio_ate": {"$ref": "#/$defs/positive_int"}
+      }
+    },
+    "desesperado_ate_pct": {"$ref": "#/$defs/pct"},
+    "sequencia": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "^([2-9]|[1-9][0-9]+)$"},
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "musica": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["camadas", "percussao_a_partir_do_turno", "tensao_lider_ate_pct", "duck_na_voz"],
+      "properties": {
+        "camadas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base", "percussao", "tensao"],
+          "properties": {
+            "base": {"$ref": "#/$defs/musica_path"},
+            "percussao": {"$ref": "#/$defs/musica_path"},
+            "tensao": {"$ref": "#/$defs/musica_path"}
+          }
+        },
+        "percussao_a_partir_do_turno": {"$ref": "#/$defs/positive_int"},
+        "tensao_lider_ate_pct": {"$ref": "#/$defs/pct"},
+        "duck_na_voz": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "cenario_padrao": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+    "racas": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$"},
+      "additionalProperties": {"$ref": "#/$defs/raca"}
+    },
+    "rivais": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$"},
+      "additionalProperties": {"$ref": "#/$defs/rival"}
+    }
+  }
+}

@@ -298,6 +298,21 @@
       "volume": 1.0,
       "loop": true
     },
+    "duelo_camada_base": {
+      "file": "music/duelo_camada_base.ogg",
+      "volume": 1.0,
+      "loop": true
+    },
+    "duelo_camada_percussao": {
+      "file": "music/duelo_camada_percussao.ogg",
+      "volume": 1.0,
+      "loop": true
+    },
+    "duelo_camada_tensao": {
+      "file": "music/duelo_camada_tensao.ogg",
+      "volume": 1.0,
+      "loop": true
+    },
     "vitoria": {
       "file": "music/vitoria.ogg",
       "volume": 1.0,

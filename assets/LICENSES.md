@@ -76,3 +76,29 @@ Consolida as antigas secoes T9.0, T9.2, T9.4, T9.6, T9.7, T9.8, T9.9 e T9.11. Os
 
 ## Quintal: conteudo das areas 4 a 6 e animacao de desbloqueio v2 (T13.3b, 2026-11-04)
 - `assets/pen/lock/conteudo/*.png`, `assets/pen/lock/conteudo.json` e `assets/pen/lock/unlock_anim.png` (v2): arte **100% por script proprio** (Pillow; `assets/tools/build_t13b_content.py`, `build_t13b_anim.py`; checagem e previa em `build_t13b_preview.py`), paleta PEN, sem IA generativa e sem material de terceiros.
+
+## Voz dos rivais no jogo: ElevenLabs (desde 2026-12-27)
+- `assets/audio/voz/tonho/*.ogg` (14 falas): **geradas por IA no ElevenLabs** (https://elevenlabs.io) pelo Renatho, no **plano GRATUITO**, a partir de `docs/propostas/2026-12-26-roteiro-voz-tonho.md`. MP3 originais em `assets/audio/_candidatos/voz-eleven/` (fora do git). Convertidas (OGG mono, pontas aparadas, -16 LUFS) por `assets/tools/importar_voz.py`.
+- **Licenca: somente uso NAO COMERCIAL e com credito ao ElevenLabs** ("elevenlabs.io" ou "11.ai" no titulo ao publicar). Fonte: https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform
+- **Decisao do dono (2026-12-27):** o jogo fica **gratuito e nao comercial enquanto estas falas estiverem nele**. Antes de qualquer versao paga (ex.: Steam), substituir as 14 falas.
+- **Pendente:** credito no titulo da publicacao; declarar a voz por IA no disclosure.
+
+## Voz do Piper (A8, 2026-12-26; **nao usada no jogo** desde 2026-12-27, so historico)
+- Amostras em `assets/audio/_candidatos/voz-tonho/` (fora do jogo). Nenhum audio do Piper vai no build.
+- Fala gerada por IA (TTS local, em tempo de desenvolvimento; nada e gerado durante o jogo). Texto proprio do projeto.
+- Motor: **Piper** (`piper-tts` 1.9.2, https://github.com/OHF-Voice/piper1-gpl, https://pypi.org/project/piper-tts/), licenca **GPL-3.0-or-later**. E ferramenta de desenvolvimento instalada fora do repositorio; **nao e distribuida com o jogo** (nem ele, nem o espeak-ng que vem junto).
+- Vozes, de https://huggingface.co/rhasspy/piper-voices (repositorio marcado como MIT):
+  - `pt_BR-cadu-medium` (variacao A): https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/cadu/medium
+  - `pt_BR-jeff-medium` (variacoes B e C): https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/jeff/medium
+- Licenca do dataset das duas (MODEL_CARD): **CC0 1.0**, confirmada em https://github.com/OHF-Voice/voice-datasets (pede citacao do repositorio, sem obrigar). Modelo base do ajuste fino: `rdh` (nl_BE), tambem CC0. Uso comercial permitido; atribuicao nao obrigatoria.
+- Script: `assets/tools/gerar_voz.py` (falas e variacoes em `assets/tools/voz_tonho.json`).
+
+## Musica do duelo, etapa A (2026-12-26)
+- `assets/audio/music/duelo_camada_{base,percussao,tensao}.ogg`: **musica propria**, composicao e sintese por script (`assets/tools/gerar_musica.py`), sem amostras, sem IA generativa e sem material de terceiros (versao atual: 135 BPM, proposta v2 A, desde 2026-12-27); liberada como CC0 (detalhe em `assets/audio/CREDITS.md`).
+
+## Busto do Tonho (etapa A2, 2026-12-26; 4 expressoes aprovadas pelo Renatho)
+- `assets/_proposta/tonho/` (`busto_*.png`, fontes em `_raw/`): gerados com **Pixellab** (`create_image_pro`, `create_image_pro_flash`, `edit_image`), plano Tier 1, em 2026-12-26, a partir do retrato `assets/leaders/_src/tonho-sem-sorte_128.png` (tambem Pixellab). Montagem local por script (`build_busto.py`); a nuvem e desenhada por codigo, sem IA. Mesmos termos (https://pixellab.ai/termsofservice) e mesmo aviso de disclosure de IA da Steam. Versoes em uso em `assets/rivals/tonho-sem-sorte/`.
+
+## Palco do duelo, etapa A (2026-12-26)
+- `assets/stage/`: gerado com **Pixellab** (plano Tier 1) em 2026-12-26: fundo do beco (`create_image_pro`), plateia (`create_image_pro` e `edit_image`), caixa (`create_image_pro`) e golpes (`create_image_pro` e `animate_image`). Fontes em `assets/stage/_src/`. Mesmos termos e mesmo aviso de disclosure de IA da Steam.
+- Por script proprio, sem IA (`assets/tools/build_stage.py`): montagem, veu escuro atras dos slots, passarela da plateia, tinta noturna, `zzz` e poeira (quadros derivados das imagens Pixellab). As placas dos Lideres e a faixa da mao vem de `assets/board/final/board_noturno.png` (arte propria por script).

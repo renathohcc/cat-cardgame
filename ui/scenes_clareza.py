@@ -76,8 +76,12 @@ def _passar(ctrl: Controller, ui: UIState) -> bool:
 
 def _registro(ctrl: Controller, ui: UIState) -> bool:
     from ui.render import log_rows
-    seen = {r[2] for r in log_rows(ctrl, L.log_rect().w - 18, (L.log_rect().h - 26) // 14)}
-    return {"attack", "damage", "skull"} <= seen and ctrl.can_act()
+    from ui.render_stage import log_capacity
+    seen = {r[2] for r in log_rows(ctrl, L.log_panel_rect().w - 32, log_capacity())}
+    if not ({"attack", "damage", "skull"} <= seen and ctrl.can_act()):
+        return False
+    ctrl.log_open = True
+    return True
 
 
 def _foco(ctrl: Controller, ui: UIState) -> bool:

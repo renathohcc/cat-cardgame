@@ -30,3 +30,12 @@ WebAssembly e o wheel do pygame-ce vem de pygame-web.github.io). **Nao** abra o 
 
 `build/stage.py` faz a copia filtrada (sem `_*`, `assets/tools`, reports, docs, tests, sim, saves).
 `build/web/main.py` e `build/web/jsonschema.py` entram so no pacote web (ver `reports/T11.0-build.md`).
+
+## Diagnostico de audio no navegador (nao publicar)
+
+```
+%TEMP%\chaoscats-build\Scripts\python build\diag_web.py --serve
+```
+Gera `build/out/diag/` (fora do pacote publicavel) com o audio instrumentado (`build/web/diag.py`): o console
+do navegador mostra linhas `DIAG {...}` (tempo de decodificacao, canais, travamentos). Para parar o servidor no
+Windows, encerre a arvore do processo (`taskkill /PID <pid> /T /F`): o python do venv abre um filho.

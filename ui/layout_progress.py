@@ -55,7 +55,7 @@ def notice_buttons() -> dict[str, pygame.Rect]:
 def tutorial_rect(context: str) -> pygame.Rect:
     """Onde a caixa aparece em cada tela: nunca sobre algo clicavel (no, carta, slot ou botao)."""
     return {"map": pygame.Rect(232, 8, 506, 84),            # entre o titulo e o HP, acima dos nos
-            "duel": pygame.Rect(6, 104, 150, 228),          # coluna esquerda, sobre o registro
+            "duel": pygame.Rect(802, 224, 154, 165),        # coluna direita, entre o botao e o baralho
             "draft": pygame.Rect(12, 448, 766, 82),         # sobre o resumo do deck (PULAR livre)
             "adocao": pygame.Rect(170, 6, 620, 74),         # acima das cartas
             "criatorio": pygame.Rect(170, 3, 620, 53)}[context]   # acima das listas
@@ -64,8 +64,8 @@ def tutorial_rect(context: str) -> pygame.Rect:
 def tutorial_buttons(context: str) -> dict[str, pygame.Rect]:
     r = tutorial_rect(context)
     if context == "duel":                                   # caixa estreita: botoes embaixo
-        return {"tut_ok": pygame.Rect(r.x + 9, r.bottom - 66, r.w - 18, 30),
-                "tut_skip": pygame.Rect(r.x + 9, r.bottom - 32, r.w - 18, 26)}
+        return {"tut_ok": pygame.Rect(r.x + 9, r.bottom - 48, r.w - 18, 23),
+                "tut_skip": pygame.Rect(r.x + 9, r.bottom - 23, r.w - 18, 20)}
     if context == "criatorio":                              # caixa baixa: botoes lado a lado
         return {"tut_ok": pygame.Rect(r.right - 260, r.y + 11, 108, 31),
                 "tut_skip": pygame.Rect(r.right - 144, r.y + 11, 136, 31)}

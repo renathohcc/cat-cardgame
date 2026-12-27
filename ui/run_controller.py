@@ -465,7 +465,7 @@ class RunController:
             return
         node_type = self.run.node["tipo"] if self.run.node else ""
         won = c.duel.winner == "player"
-        line, who = c.final_line, c.enemy_name()
+        line, who = c.final_text, c.enemy_name()
         leader_id = c.enemy_id
         events = self.run.finish_duel(c.duel)
         self.duel_ctrl = None

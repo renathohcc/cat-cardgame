@@ -122,6 +122,24 @@ Fonte: `docs/propostas/2026-12-24-visao-e-evolucao.md` (seção 8). **Esta seç�
 - **2026-12-25 (Renatho):** corrigir só o texto do Fã de caixa; fechar o jogo no meio da run segue a decisão de 2026-10-28 (derrota, gatos pela distância); peso do IV fica como está e é observado no teste externo. Autorizado commit, envio e build.
 - **2026-12-25 (Renatho, jogou uma run):** manias e criatório agradaram; run longa de início, sem tutorial, e venceu a chefe de primeira. Quer progressão de iniciante. Proposta em `docs/propostas/2026-12-25-progressao.md`, aguarda decisão; teste externo espera.
 
+## Demo para o itch.io (aberto em 2026-12-26)
+
+Fonte: `docs/propostas/2026-12-26-demo-itch-polimento.md`. **Vale mais que o "Roteiro até a Steam" acima.** Escopo congelado; uma etapa por vez, com especificação própria, e cada uma termina com o Renatho jogando.
+
+| Etapa | Entrega | Pronta quando | Status |
+| --- | --- | --- | --- |
+| A | Um duelo perfeito (só o Tonho) | 3 pessoas jogam e alguém pede outro | implementada e revisada (`reports/A1` a `A6`, `pytest` 4562 verdes); vozes ElevenLabs e música A aprovadas pelo Renatho em 2026-12-27; commit e build em `build/out/`. **Aguarda 3 pessoas jogarem.** Abertos: golpe final "sempre" x 1 voz por turno; chefe sem as 3 camadas; menu web engasga ~1,2 s ao abrir |
+| B | A Primeira Noite, cenas 1 a 6 | 5 de 5 novatos vencem a final | pendente |
+| C | Laços em rascunho | passa no teste de corte | pendente |
+| D | Quintal como menu, cenas 7 a 10, breed 1+1 | ninguém pergunta "onde clico?" | pendente |
+| E | Liga de 5 paradas, 2 rivais novos, regras dos rivais (medidas antes), tela VS | nenhum rival repetido; metas medidas | pendente |
+| F | Varredura visual e inglês | limite de palavras respeitado | pendente |
+| G | Carga web, página, GIFs, teste restrito | sem travamento; save sobrevive | pendente |
+
+- **2026-12-26 (Renatho):** laços sim (rascunho com teste de corte); voz por IA na primeira versão, com balão; Liga com 5 paradas e 2 rivais; breed 1+1 na demo com primeira ninhada na hora; regras novas dos rivais medindo antes; inglês sim; Pixellab para arte. Pixellab conectado, conta de teste com 40 gerações.
+- **2026-12-27 (Renatho):** música do duelo = versão A (v2); falas do Tonho geradas no ElevenLabs, **plano gratuito**: enquanto estiverem no jogo, ele é **gratuito e não comercial** e a página precisa creditar "elevenlabs.io" no título. Para vender (ou publicar na Steam paga), regerar as falas com plano pago ou trocar.
+- Meta nova: a Estreia passa a ser medida com o jogador **simples** (90% na primeira noite, com revanche).
+
 ## Decisões em aberto (do GDD)
 
 Consulte a seção "Pontos em aberto" do GDD. O orquestrador **não** decide nenhuma delas.

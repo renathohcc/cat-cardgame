@@ -39,12 +39,10 @@ from core.types import (
     ManiaTriggered, PositionChanged, CollarTriggered, KeywordGained, LeaderMaxChanged,
 )
 from core.manias import FA_DE_CAIXA
-from ui import anim, audio, collar_icons as CI, text as T, timing as timing_mod
-from ui import mania_events as ME
+from ui import anim, audio, collar_icons as CI, stage, text as T, timing as timing_mod
+from ui import assets, mania_events as ME
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-DICE_TIME = 2.6
-AI_DELAY = 0.5
 INTRO_TIME = 2.4          # padrao da entrada do chefe; o valor real e `boss_intro.duration`
 LOG_MAX = 80
 
@@ -64,6 +62,8 @@ class Fx:
     age: float = 0.0
     amount: int = 0           # numero mostrado (dano/cura), p/ estilo do numero
     data: Any = None          # dados extras do efeito (origem da carta, energia...)
+    recoil: int = 0           # investida: quanto o gato recua antes do bote
+    style: str = ""           # investida: movimento da raca (stage.json `racas.*.movimento`)
 
 
 class LogLine(tuple):
@@ -116,7 +116,7 @@ def load_game_content() -> Content:
 
 
 class Controller:
-    def __init__(self, content: Content, seed: int, *, ai_delay: float = AI_DELAY,
+    def __init__(self, content: Content, seed: int, *, ai_delay: float | None = None,
                  seed_source: Callable[[], int] | None = None, enemy_id: str | None = None,
                  enemy_random: bool = False, player_spec: DeckSpec | None = None,
                  duel: Duel | None = None, timing: timing_mod.Timing | None = None) -> None:
@@ -128,13 +128,14 @@ class Controller:
         self.content = content
         self.preset_duel = duel
         self.run_mode = duel is not None
-        self.ai_delay = ai_delay
         self.enemy_id = enemy_id
         self.enemy_random = enemy_random
         self.player_spec = player_spec
         self.seed_source = seed_source or (lambda: Random().randrange(1, 10**6))
         self.speed = 1.0
+        self.reduce_effects = False               # opcoes: sem tremor, clarao e camera lenta
         self.timing = timing or timing_mod.current()
+        self.ai_delay = self.timing.duelo.espera_ia if ai_delay is None else ai_delay
         self.enemy_speed: str = self.timing.enemy_speed.default   # chave de enemy_speed.options
         self.new_game(seed)
 
@@ -154,6 +155,7 @@ class Controller:
         self.enemy: dict | None = (self.content.enemies.get(self.enemy_id)
                                    if self.enemy_id else None)
         self.final_line: str | None = None
+        self.spoken_line: str | None = None           # fala gravada do fim (rival com stage.json)
         self.line_rng = Random(seed + 2)
         self.ai_rng = Random(seed + 1)
         self.beats: deque[Beat] = deque()
@@ -177,6 +179,20 @@ class Controller:
         self._fallen: dict[tuple[str, int], str] = {}  # nome de quem acabou de sair de cada slot
         self.ai_t = 0.0
         self.over_t = 0.0
+        self.log_open = False
+        self.rival = stage.rival_cfg(self.enemy_id)
+        self.voices = stage.VoiceDirector(self.rival, Random(seed + 3), self.timing.balao.duracao,
+                                          audio.voice_length)
+        self.hit_face_t = 0.0
+        self.crowd_t = 0.0
+        self.slow_t = 0.0
+        self.music_cut = False
+        self.seq: tuple[str, float] | None = None
+        self.kills_in_turn = 0
+        self.strike: dict | None = None             # ataque em curso (raca, nivel, alvo)
+        self._levels: dict[int, str] = {}
+        self.pace = 1.0                             # aceleracao do turno do rival (alvo de tempo)
+        self.pace_elapsed = 0.0
         self.in_deadlock = False
         self.stats = {"lost": 0, "killed": 0, "deadlock": False}
         self.turn_energy = {"player": 0, "enemy": 0}
@@ -447,6 +463,12 @@ class Controller:
         if self.phase == "dice":
             self.dismiss_dice()
             return
+        if self.log_open:                          # qualquer clique fecha o registro
+            self.log_open = False
+            return
+        if elem is not None and elem[0] == "log":
+            self.toggle_log()
+            return
         if self.phase == "over":
             if self.final_visible and elem:
                 if self.run_mode:                  # a run trata o "continuar"
@@ -464,6 +486,34 @@ class Controller:
         self._click_play(elem)
         if self.sel is not None and self.sel != before:
             audio.sfx("ui_click")
+
+    # ------------------------------------------------------------ registro e palco
+    def toggle_log(self) -> None:
+        self.log_open = not self.log_open and self.phase in ("play", "over")
+        if self.log_open:
+            self.cancel()
+            audio.sfx("ui_open_modal")
+
+    @property
+    def balloon(self) -> stage.Balloon | None:
+        return self.voices.balloon
+
+    def expression(self) -> str:
+        """Expressao do rival agora (so do estado e dos eventos ja mostrados)."""
+        if self.balloon is not None:
+            return self.balloon.expression
+        if self.hit_face_t > 0:
+            return "atingido"
+        foe = self.shown.opponent
+        if stage.is_desperate(foe.leader_hp, foe.leader_hp_max):
+            return "desesperado"
+        return "normal"
+
+    def _speak(self, moment: str) -> bool:
+        got = self.voices.trigger(moment)
+        if got is not None:
+            audio.voice(got.audio)
+        return got is not None
 
     def _click_play(self, elem: tuple | None) -> None:
         if self.confirming:
@@ -491,8 +541,8 @@ class Controller:
 
     def request_end_turn(self) -> None:
         """Botao/tecla E: passa direto se so resta EndTurn; senao pede confirmacao.
-        Com a confirmacao aberta, repetir o pedido (E) confirma."""
-        if not self.can_act():
+        Com a confirmacao aberta, repetir o pedido (E) confirma. Nada com o registro aberto."""
+        if self.log_open or not self.can_act():
             return
         if self.confirming:
             self.confirm_end_turn()
@@ -504,7 +554,7 @@ class Controller:
             self.end_turn()
 
     def confirm_end_turn(self) -> None:
-        if self.confirming:
+        if self.confirming and not self.log_open:
             self.end_turn()
 
     def cancel_confirm(self) -> None:
@@ -517,6 +567,9 @@ class Controller:
 
     def escape(self) -> bool:
         """ESC: cancela selecao/confirmacao. False = nada a cancelar (a UI abre a pausa)."""
+        if self.log_open:
+            self.log_open = False
+            return True
         if self.sel is not None or self.confirming:
             self.cancel()
             return True
@@ -524,7 +577,10 @@ class Controller:
 
     def space_key(self) -> None:
         """ESPACO: passa o turno quando e a vez do jogador (com a confirmacao de sempre se ainda
-        ha jogada); fora disso pula o passo atual (dado, animacao, espera da IA)."""
+        ha jogada); fora disso pula o passo atual (dado, animacao, espera da IA). Nada com o
+        registro aberto."""
+        if self.log_open:
+            return
         if self.can_act():
             self.request_end_turn()
         else:
@@ -532,7 +588,7 @@ class Controller:
 
     def draggable(self, elem: tuple | None) -> bool:
         """Se `elem` pode virar origem de arrastar (carta jogavel ou gato que ataca)."""
-        if not elem or not self.can_act() or self.confirming:
+        if not elem or not self.can_act() or self.confirming or self.log_open:
             return False
         if elem[0] == "hand":
             return elem[1] in self.playable
@@ -759,12 +815,49 @@ class Controller:
                 groups[-1][1].append(ev)
             else:
                 groups.append((k, [ev]))
+        self._mark_levels(events)
+        rival = self.shown.turn_side == "enemy"
+        big = False                                  # o ultimo ataque foi um golpe grande
         for k, evs in groups:
-            self.beats.append(Beat(evs, self._dur(k)))
+            dur = self._dur(k)
+            level = self._levels.get(id(evs[0]))
+            if k == "Attacked":
+                big = bool(self.timing.turno_rival.golpes_que_param.get(level or ""))
+            turn = k == "turn" and any(isinstance(e, TurnStarted) and e.side == "enemy" for e in evs)
+            if turn or rival and k != "turn" and not (k == "result" and big):
+                dur *= self.timing.turno_rival.beats.get(k, 1.0)
+            if level and k == "Attacked":            # golpe mais pesado: bote mais longo
+                dur += anim.impact_time(self._extra_lunge(level))
+            self.beats.append(Beat(evs, dur))
+
+    def _extra_lunge(self, level: str) -> float:
+        golpe = self.timing.golpe
+        return max(0.0, golpe[level].investida - golpe["leve"].investida)
+
+    def _mark_levels(self, events: list) -> None:
+        """Nivel do golpe de cada `Attacked`, lido do dano que vem depois dele."""
+        for i, ev in enumerate(events):
+            if not isinstance(ev, Attacked):
+                continue
+            foe = "enemy" if ev.side == "player" else "player"
+            damage, final = 0, False
+            for after in events[i + 1:]:
+                if isinstance(after, Attacked):
+                    break
+                if ev.target[0] == "leader":
+                    if isinstance(after, LeaderDamaged) and after.side == foe:
+                        damage, final = after.amount, after.hp_left <= 0
+                        break
+                elif (isinstance(after, DamageDealt) and after.side == foe
+                        and after.slot == ev.target[1]):
+                    damage = after.amount
+                    break
+            self._levels[id(ev)] = stage.hit_level(damage, final)
 
     def _begin(self, beat: Beat) -> None:
         self.cur = beat
         self.beat_t = 0.0
+        first_fx = len(self.fx)
         for ev in beat.events:
             line = (ME.mania_line(ev, self.shown, self.content, self._fallen)
                     or self._collar_line(ev) or T.describe(ev, self.shown))
@@ -774,7 +867,10 @@ class Controller:
             self._fx_for(ev, starting=starting)
             self._sfx_for(ev, starting)
             self._apply_shown(ev)
-        self._impact_feedback(beat.events)
+            self._stage_after(ev)
+        level = self._strike_impact(beat.events)
+        self._one_number_at_a_time(first_fx)
+        self._impact_feedback(beat.events, level)
 
     def _collar_line(self, ev: Any) -> tuple[str, str] | None:
         """Linha do registro dos eventos de coleira."""
@@ -790,20 +886,156 @@ class Controller:
             return (f"{who}: HP máximo {ev.amount:+d} ({ev.hp_max})", "good")
         return None
 
-    def _impact_feedback(self, events: list) -> None:
+    def _stage_before(self, ev: Any) -> None:
+        """Palco: o que depende do estado ANTES do evento (ataque, carta, turno)."""
+        if isinstance(ev, TurnStarted):
+            self.voices.new_turn()
+            self.kills_in_turn = 0
+            self.pace, self.pace_elapsed = 1.0, 0.0
+        elif isinstance(ev, (CatPlayed, EffectPlayed)):
+            if ev.side == "enemy" and self.rival and ev.card.cost >= self.rival.get("carta_forte_custo", 3):
+                self._speak("carta_forte")
+            if ev.side == "player" and isinstance(ev, CatPlayed):
+                self._meow(ev.card)
+        elif isinstance(ev, Attacked):
+            fc = T.side_view(self.shown, ev.side).field[ev.attacker_slot]
+            level = self._levels.get(id(ev), "leve")
+            breed = stage.breed_of(fc.card) if fc is not None else None
+            foe = "enemy" if ev.side == "player" else "player"
+            self.strike = {"breed": breed, "level": level, "side": foe, "from": (ev.side, ev.attacker_slot),
+                           "slot": None if ev.target[0] == "leader" else ev.target[1]}
+            if ev.side == "player" and fc is not None:
+                self._meow(fc.card)
+            if level == "final":
+                self._final_blow()
+                if ev.side == "enemy":
+                    self._speak("golpe_final")
+
+    def _stage_after(self, ev: Any) -> None:
+        """Palco: falas, expressao e sequencia depois de o evento ir para a copia exibida."""
+        if isinstance(ev, LeaderDamaged):
+            if ev.hp_left <= 0:
+                if not self.music_cut:              # golpe final sem ataque (carta de efeito)
+                    self._final_blow()
+                    if ev.side == "player":
+                        self._speak("golpe_final")
+            elif ev.side == "enemy":
+                self.hit_face_t = self.timing.palco.rosto_atingido
+                sv = self.shown.opponent
+                danger = stage.is_desperate(ev.hp_left, sv.leader_hp_max)
+                if not (danger and self._speak("lider_em_perigo")) \
+                        and stage.hit_level(ev.amount, False) == "forte":
+                    self._speak("golpe_no_lider")
+        elif isinstance(ev, CatDied):
+            if ev.side == "enemy":
+                self.hit_face_t = self.timing.palco.rosto_atingido
+                self._speak("perde_gato")
+            else:
+                self._meow(ev.card)
+            if ev.side != self.shown.turn_side:     # derrotas seguidas no turno de quem ataca
+                self.kills_in_turn += 1
+                label = stage.sequence_label(self.kills_in_turn)
+                if label:
+                    self.seq = (label, self.timing.texto_sequencia.duracao)
+
+    def _meow(self, card: Any) -> None:
+        cue = stage.breed_cfg(stage.breed_of(card)).get("miado")
+        if cue:
+            audio.sfx(cue)
+
+    def _final_blow(self) -> None:
+        """Camera lenta e musica cortada."""
+        self.music_cut = True
+        if not self.reduce_effects:
+            self.slow_t = self.timing.golpe["final"].camera_lenta_duracao
+
+    def _golpe_fx(self, key: str, side: str, slot: int | None, delay: float = 0.0, scale: int = 1,
+                  flip: bool = False) -> None:
+        n, step = assets.hit_info(key)
+        if n:
+            self.fx.append(Fx("golpe", side, slot, n * step, color=key, amount=scale, age=-delay, data=flip))
+
+    def _strike_impact(self, events: list) -> str | None:
+        """No beat em que o dano aparece: efeito da raca, poeira, empurrao e plateia.
+        Devolve o nivel do golpe (None se o beat nao tem dano)."""
+        hits = [e for e in events if isinstance(e, (DamageDealt, LeaderDamaged))]
+        if not hits:
+            return None
+        strike, self.strike = self.strike, None
+        if strike is None:                          # dano de carta: nivel pelo numero
+            final = any(isinstance(e, LeaderDamaged) and e.hp_left <= 0 for e in hits)
+            return stage.hit_level(max(e.amount for e in hits), final)
+        level, side, slot = strike["level"], strike["side"], strike["slot"]
+        cfg = stage.breed_cfg(strike["breed"])
+        own = cfg.get("efeito") or ""
+        key = own if assets.hit_info(own)[0] else "garra"
+        # efeito pintado com direcao (stage.json `espelhar`): espelha no sentido oposto ao da arte
+        mirror = cfg.get("espelhar") if key == own else None
+        src_side, src_slot = strike["from"]
+        dx = (2 if slot is None else slot) - src_slot
+        flip = (mirror == "alvo_a_esquerda" and dx < 0) or (mirror == "alvo_a_direita" and dx > 0)
+        self._golpe_fx(key, side, slot, flip=flip)
+        hit = self.timing.impacto
+        if level != "leve":
+            self._golpe_fx("garra", side, slot, delay=hit.garra_atraso)
+            self._golpe_fx("poeira", side, slot, delay=hit.poeira_atraso)
+        if level == "final":                        # sem clarao quando os efeitos estao reduzidos
+            self._golpe_fx("poeira" if self.reduce_effects else "explosao", side, slot, delay=hit.explosao_atraso,
+                           scale=hit.explosao_escala)
+        push = self.timing.golpe[level].empurrao
+        if push and slot is not None:
+            self.fx.append(Fx("push", side, slot, hit.empurrao_duracao, amount=push, data=strike["from"]))
+        if level in ("forte", "final"):
+            self.crowd_t = self.timing.palco.plateia
+        return level
+
+    def _one_number_at_a_time(self, first_fx: int) -> None:
+        """Numeros do mesmo beat entram em fila; o do alvo primeiro."""
+        nums = [f for f in self.fx[first_fx:] if f.kind == "float"]
+        attacker = "player" if self.shown.turn_side == "player" else "enemy"
+        nums.sort(key=lambda f: f.side == attacker and f.color == "bad")
+        for i, f in enumerate(nums):
+            gap = self.timing.palco.numero_intervalo
+            f.age = -i * gap
+            if i < len(nums) - 1:
+                f.life = min(f.life, gap)
+        # numero de dano novo num alvo encerra o anterior quando entra (nunca dois sobrepostos)
+        older = self.fx[:first_fx]
+        for f in nums:
+            if f.color == "bad":
+                for o in older:
+                    if o.kind == "float" and o.color == "bad" and (o.side, o.slot) == (f.side, f.slot):
+                        o.life = min(o.life, o.age - min(f.age, 0.0))
+        self.fx = [f for f in self.fx if f.age < f.life]
+
+    def _impact_feedback(self, events: list, level: str | None = None) -> None:
         """Pausa no impacto e tremor de tela do beat (so cosmetico; o estado ja foi aplicado)."""
         tm = self.timing
         leader = [e for e in events if isinstance(e, LeaderDamaged)]
         lethal = (any(isinstance(e, CatDied) for e in events)
                   or any(e.hp_left <= 0 for e in leader))
+        quiet = level is not None and not tm.golpe[level].tremor_amplitude   # golpe leve: sem tremor
         if lethal:
             self.hitstop_t = tm.hitstop.lethal
-            self._start_shake(tm.shake.lethal)
+            if not quiet:
+                self._start_shake(tm.shake.lethal)
         elif leader:
             self.hitstop_t = tm.hitstop.leader
-            self._start_shake(tm.shake.leader_hit)
+            if not quiet:
+                self._start_shake(tm.shake.leader_hit)
         elif any(isinstance(e, DamageDealt) for e in events):
             self.hitstop_t = tm.hitstop.normal
+        small = not tm.turno_rival.golpes_que_param.get(level or "") and not lethal
+        if small and self.shown.turn_side == "enemy":   # golpe pequeno do rival nao para o jogo
+            self.hitstop_t = 0.0
+        if level:                                   # o nivel do golpe so aumenta a pausa e o tremor
+            golpe = tm.golpe[level]
+            if not (small and self.shown.turn_side == "enemy"):
+                self.hitstop_t = max(self.hitstop_t, golpe.pausa)
+            cur = self.shake
+            if golpe.tremor_amplitude and (cur is None or self.shake_age >= cur[1]
+                                           or golpe.tremor_amplitude > cur[0]):
+                self.shake, self.shake_age = (golpe.tremor_amplitude, golpe.tremor_duracao), 0.0
 
     def _start_shake(self, spec: Any) -> None:
         cur = self.shake
@@ -828,7 +1060,10 @@ class Controller:
         fx = self.fx
         mania_fx = ME.fx_args(ev, self.content)
         if mania_fx:
+            if mania_fx["kind"] == "mania":          # aparece depois do numero de dano
+                mania_fx["age"] = -self.timing.mania.atraso
             fx.append(Fx(**mania_fx))
+        self._stage_before(ev)
         if isinstance(ev, CollarTriggered):
             fx.append(Fx("collar", ev.side, ev.slot, 1.2, text=CI.name(self.content, ev.collar),
                          data=ev.collar))
@@ -867,9 +1102,11 @@ class Controller:
         if isinstance(ev, Attacked):
             foe = "enemy" if ev.side == "player" else "player"
             lg = self.timing.lunge
-            fx.append(Fx("lunge", ev.side, ev.attacker_slot, lg.duration, to_side=foe,
-                         to_slot=None if ev.target[0] == "leader" else ev.target[1],
-                         data=lg.reach))
+            level = self._levels.get(id(ev), "leve")
+            fx.append(Fx("lunge", ev.side, ev.attacker_slot, lg.duration + self._extra_lunge(level),
+                         to_side=foe, to_slot=None if ev.target[0] == "leader" else ev.target[1],
+                         data=lg.reach, recoil=self.timing.golpe[level].recuo,
+                         style=stage.breed_cfg((self.strike or {}).get("breed")).get("movimento", "")))
         elif isinstance(ev, DamageDealt):
             fx.append(Fx("flash", ev.side, ev.slot, 0.32, color="bad"))
             fx.append(Fx("float", ev.side, ev.slot, self.timing.damage_number.life,
@@ -921,7 +1158,11 @@ class Controller:
         elif isinstance(ev, LeaderDamaged):
             audio.sfx("leader_hit")
         elif isinstance(ev, CatDied):
-            audio.sfx("cat_death")
+            step = self.kills_in_turn + 1 if ev.side != self.shown.turn_side else 1
+            if step > 1:
+                audio.manager().play("cat_death", step)
+            else:
+                audio.sfx("cat_death")
         elif isinstance(ev, (Healed, LeaderHealed)):
             audio.sfx("heal")
         elif isinstance(ev, (AtkBuffed, KeywordGained)):
@@ -1051,7 +1292,7 @@ class Controller:
         if self.phase == "dice":
             self.phase = "play"
             self.ai_t = 0.0
-            pass
+            self._speak("entrada")
 
     def skip(self) -> None:
         """ESPACO: pula o passo atual (dado, animacao ou espera da IA)."""
@@ -1067,8 +1308,45 @@ class Controller:
         else:
             self.ai_t = self.ai_delay
 
+    def _update_stage(self, raw: float) -> None:
+        """Relogios do palco em tempo real (nao aceleram com o turno nem com a camera lenta)."""
+        started = self.voices.update(raw)
+        if started is not None:
+            audio.voice(started.audio)
+        self.hit_face_t = max(0.0, self.hit_face_t - raw)
+        self.crowd_t = max(0.0, self.crowd_t - raw)
+        if self.seq:
+            self.seq = (self.seq[0], self.seq[1] - raw) if self.seq[1] > raw else None
+
+    def _time_factor(self, raw: float) -> float:
+        """Camera lenta do golpe final e aceleracao do turno do rival."""
+        factor = 1.0
+        if self.slow_t > 0:
+            self.slow_t = max(0.0, self.slow_t - raw)
+            factor = self.timing.golpe["final"].camera_lenta_fator
+        if self.phase == "play" and self.shown.turn_side == "enemy":
+            factor *= self.pace
+        return factor
+
+    def _update_pace(self) -> None:
+        """Estima quanto falta do turno do rival e acelera para caber em `turno_rival.alvo`."""
+        d = self.duel
+        left = sum(b.duration for b in self.beats)
+        if d.winner is None and d.turn_side == "enemy":
+            ready = sum(1 for n in range(len(d.sides["enemy"].field)) if attack_targets(d, n))
+            left += ready * (self.ai_delay * self.timing.turno_rival.espera_fracao + self._dur("Attacked") + self._dur("result"))
+        total = self.pace_elapsed + left
+        rival = self.timing.turno_rival
+        self.pace = max(1.0, min(rival.aceleracao_max, total / rival.alvo))
+
     def update(self, dt: float) -> None:
+        raw = dt
+        self._update_stage(raw)
         dt *= self.speed * self.enemy_time_scale()
+        factor = self._time_factor(raw)
+        dt *= factor
+        if self.phase == "play" and self.shown.turn_side == "enemy":
+            self.pace_elapsed += raw * factor
         if self.toast:
             self.toast.ttl -= dt
             if self.toast.ttl <= 0:
@@ -1090,7 +1368,7 @@ class Controller:
             return
         if self.phase == "dice":
             self.dice_t += dt
-            if self.dice_t >= DICE_TIME:
+            if self.dice_t >= self.timing.duelo.dado:
                 self.dismiss_dice()
             return
         if self.phase == "over":
@@ -1134,13 +1412,24 @@ class Controller:
             self.phase = "over"
             self.over_t = 0.0
             self.final_line = self._pick_line()
+            moment = "vitoria" if d.winner == "enemy" else "derrota"
+            self._speak(moment)
+            said = next((b for b in (self.voices.queued, self.balloon)
+                         if b is not None and b.moment == moment), None)
+            self.spoken_line = said.text if said else None
             audio.sfx("duel_victory" if d.winner == "player" else "duel_defeat")
             return
         if d.turn_side == "enemy":
             self.ai_t += dt
-            if self.ai_t >= self.ai_delay:
+            if self.ai_t >= self.ai_delay * self.timing.turno_rival.espera_fracao:
                 self.ai_t = 0.0
                 self._do(choose_action(d, "enemy", self.ai_rng))
+                self._update_pace()
+
+    @property
+    def final_text(self) -> str | None:
+        """Frase do painel final: a mesma que o rival fala; sem fala gravada, a do inimigo."""
+        return self.spoken_line or self.final_line
 
     def _pick_line(self) -> str | None:
         """Fala do inimigo-pessoa: vitoria se ele ganhou, derrota se perdeu (rng injetado)."""

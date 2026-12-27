@@ -19,7 +19,7 @@ DEFAULTS: dict[str, Any] = {
               "DuelEnded": 0.3, "default": 0.3},
     "lunge": {"duration": 0.25, "reach": 0.85},
     "hitstop": {"normal": 0.05, "lethal": 0.08, "leader": 0.07},
-    "shake": {"leader_hit": {"amplitude": 3, "duration": 0.18},
+    "shake": {"leader_hit": {"amplitude": 2, "duration": 0.18},
               "lethal": {"amplitude": 5, "duration": 0.25}},
     "damage_number": {"pop_scale": 2.0, "pop_time": 0.12, "rise": 36, "life": 0.95,
                       "big_threshold": 5, "big_scale": 3},
@@ -34,12 +34,40 @@ DEFAULTS: dict[str, Any] = {
     "economy": {"unlock_fade": 0.4, "unlock_fx_hold": 0.15, "sign_pulse_period": 1.4, "hud_flash": 0.9,
                 "seal_time": 2.6, "seal_pop": 0.35, "seal_fade": 0.4, "goal_fill": 0.9, "coin_tick": 0.5,
                 "area_toast": 3.0},
+    "golpe": {
+        "leve": {"recuo": 3, "investida": 0.22, "pausa": 0.04, "tremor_amplitude": 0, "tremor_duracao": 0.0,
+                 "empurrao": 0},
+        "medio": {"recuo": 6, "investida": 0.25, "pausa": 0.07, "tremor_amplitude": 2, "tremor_duracao": 0.15,
+                  "empurrao": 3},
+        "forte": {"recuo": 10, "investida": 0.3, "pausa": 0.14, "tremor_amplitude": 5, "tremor_duracao": 0.28,
+                  "empurrao": 10},
+        "final": {"recuo": 12, "investida": 0.35, "pausa": 0.2, "tremor_amplitude": 6, "tremor_duracao": 0.4,
+                  "empurrao": 16, "camera_lenta_fator": 0.35, "camera_lenta_duracao": 1.2},
+    },
+    "mania": {"atraso": 0.2},
+    "turno_rival": {"alvo": 3.0, "aceleracao_max": 2.5, "espera_fracao": 0.4,
+                    "beats": {"turn": 0.6, "CatPlayed": 0.7, "EffectPlayed": 0.7, "result": 0.4},
+                    "golpes_que_param": {"leve": 0, "medio": 0, "forte": 1, "final": 1}},
+    "duelo": {"dado": 2.6, "espera_ia": 0.5},
+    "palco": {"numero_intervalo": 0.35, "rosto_atingido": 1.2, "plateia": 0.9},
+    "impacto": {"garra_atraso": 0.08, "poeira_atraso": 0.12, "explosao_atraso": 0.15, "explosao_escala": 2,
+                "empurrao_duracao": 0.25},
+    "estilos": {"impulso_fracao": 0.6,
+                "sumico": {"salta_em": 0.4, "volta_em": 0.75, "some_de": 0.2, "some_ate": 0.45},
+                "mergulho": {"altura": 40}},
+    "audio": {"voz_volume": 0.9, "camada_fade": 0.8, "tom_sequencia": {"2": 1.12, "3": 1.26}},
+    "balao": {"duracao": 2.2},
+    "texto_sequencia": {"duracao": 1.2},
     "enemy_speed": {"options": {"1x": 1.0, "2x": 0.5, "rapido": 0.2}, "default": "1x"},
 }
 
 _POSITIVE = {("breathing", "period"), ("boss_intro", "duration"), ("economy", "unlock_fade"),
-             ("economy", "sign_pulse_period"), ("economy", "seal_time"), ("economy", "goal_fill")}          # precisam ser > 0
-_UNIT = {("lunge", "reach")}                   # 0..1
+             ("economy", "sign_pulse_period"), ("economy", "seal_time"), ("economy", "goal_fill"),
+             ("golpe", "final", "camera_lenta_fator"), ("turno_rival", "alvo"),
+             ("turno_rival", "aceleracao_max"), ("audio", "camada_fade"), ("audio", "tom_sequencia", "2"),
+             ("audio", "tom_sequencia", "3")}          # precisam ser > 0
+_UNIT = {("lunge", "reach"), ("audio", "voz_volume"), ("estilos", "impulso_fracao")} | {
+    ("estilos", "sumico", k) for k in ("salta_em", "volta_em", "some_de", "some_ate")}          # 0..1
 
 
 class Section:

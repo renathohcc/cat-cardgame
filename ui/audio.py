@@ -20,6 +20,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
+from ui import stage, timing
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = ROOT / "data" / "audio.json"
 AUDIO_DIR = ROOT / "assets" / "audio"
@@ -30,6 +32,8 @@ RETRY_MS = 2000
 VOLUME_STEP = 0.1
 FADE_MS = 600
 FADE_OUT_MS = 300
+RESERVED_CHANNELS = 4               # 0..2 camadas de musica, 3 voz (efeitos nao os roubam)
+VOICE_CHANNEL = 3
 
 
 def _clamp(v: float) -> float:
@@ -137,6 +141,77 @@ class PygameBackend:
             except Exception:  # noqa: BLE001
                 pass
 
+    # -------------------------------------------------- canais reservados (camadas e voz)
+    def _channel(self, i: int) -> Any:
+        mx = self._pg.mixer
+        if mx.get_num_channels() < 16:
+            mx.set_num_channels(16)
+        mx.set_reserved(RESERVED_CHANNELS)
+        return mx.Channel(i)
+
+    def layers_start(self, sounds: list, volumes: list[float]) -> bool:
+        """Toca as camadas em laco, cada uma num canal, disparadas juntas (sincronizadas)."""
+        if not self.available or any(s is None for s in sounds):
+            return False
+        try:
+            channels = [self._channel(i) for i in range(len(sounds))]
+            for ch, vol in zip(channels, volumes):
+                ch.stop()
+                ch.set_volume(_clamp(vol))
+            for ch, snd in zip(channels, sounds):
+                ch.play(snd, loops=-1)
+            for ch, vol in zip(channels, volumes):    # play() repoe o volume do canal
+                ch.set_volume(_clamp(vol))
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def layers_set_volume(self, volumes: list[float]) -> None:
+        try:
+            for i, vol in enumerate(volumes):
+                self._pg.mixer.Channel(i).set_volume(_clamp(vol))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def layers_stop(self) -> None:
+        try:
+            for i in range(VOICE_CHANNEL):
+                self._pg.mixer.Channel(i).stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def length(self, sound: Any) -> float:
+        try:
+            return float(sound.get_length())
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    def play_voice(self, sound: Any, volume: float) -> None:
+        try:
+            ch = self._channel(VOICE_CHANNEL)
+            ch.play(sound)                 # a fala nova corta a anterior
+            ch.set_volume(_clamp(volume))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def pitched(self, sound: Any, factor: float) -> Any:
+        """Copia do som reamostrada (mais aguda e curta). Falhou: devolve o original."""
+        try:
+            from array import array
+            _, fmt, channels = self._pg.mixer.get_init()
+            if fmt not in (-16, 32784):
+                return sound
+            src = array("h")
+            src.frombytes(sound.get_raw())
+            frames = len(src) // channels
+            out = array("h")
+            for k in range(int(frames / factor)):
+                j = int(k * factor) * channels
+                out.extend(src[j:j + channels])
+            return self._pg.mixer.Sound(buffer=out.tobytes())
+        except Exception:  # noqa: BLE001
+            return sound
+
 
 # ------------------------------------------------------------------ catalogo e prefs
 def load_catalog(path: Path = CATALOG_PATH) -> dict:
@@ -165,6 +240,9 @@ def read_prefs(path: Path | None) -> dict:
             out[key] = _clamp(v)
     if isinstance(raw.get("muted"), bool):
         out["muted"] = raw["muted"]
+    v = raw.get("volume_voz")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+        out["volume_voz"] = _clamp(v)
     return out
 
 
@@ -219,6 +297,14 @@ class AudioManager:
         self.music_volume = self.default_music
         self.sfx_volume = self.default_sfx
         self.muted = False
+        self.voice_volume = timing.current().audio.voz_volume
+        self._voice_saved = False                   # so grava a chave se ja existia ou mudou
+        self.voice_requests: list[str] = []
+        self.duck = 1.0                             # musica abaixada enquanto o rival fala
+        self.layers_on = False
+        self._layer_targets: list[float] = []
+        self._layer_gains: list[float] = []
+        self._pitched: dict[tuple[str, int], Any] = {}
         self.requests: Counter[str] = Counter()     # cues pedidos (mesmo em cooldown/silencio)
         self.total_requests = 0
         self.context: str | None = None
@@ -252,6 +338,7 @@ class AudioManager:
         if not be.try_init():
             return False
         self._cache.clear()
+        self.stop_layers()                  # o proximo quadro religa as camadas
         if self.track is not None and self._fade_out_until is None:
             self._start_track()
         return True
@@ -261,20 +348,28 @@ class AudioManager:
         self.music_volume = prefs.get("music", self.music_volume)
         self.sfx_volume = prefs.get("sfx", self.sfx_volume)
         self.muted = prefs.get("muted", self.muted)
+        if "volume_voz" in prefs:
+            self.voice_volume, self._voice_saved = prefs["volume_voz"], True
         self._apply_music_volume()
 
     def save_prefs(self) -> bool:
-        return write_prefs(self.prefs_path, {"music": round(self.music_volume, 2),
-                                             "sfx": round(self.sfx_volume, 2), "muted": self.muted})
+        data = {"music": round(self.music_volume, 2), "sfx": round(self.sfx_volume, 2), "muted": self.muted}
+        if self._voice_saved:
+            data["volume_voz"] = round(self.voice_volume, 2)
+        return write_prefs(self.prefs_path, data)
 
     # -------------------------------------------------------------- volumes
     def volume_of(self, which: str) -> float:
+        if which == "voz":
+            return self.voice_volume
         return self.music_volume if which == "musica" else self.sfx_volume
 
     def set_volume(self, which: str, value: float) -> None:
         v = round(_clamp(value), 2)
         if which == "musica":
             self.music_volume = v
+        elif which == "voz":
+            self.voice_volume, self._voice_saved = v, True
         else:
             self.sfx_volume = v
         self._apply_music_volume()
@@ -299,10 +394,12 @@ class AudioManager:
         if self.muted:
             return 0.0
         base = self.catalog.get("music", {}).get(self.playing or "", {}).get("volume", 1.0)
-        return _clamp(self.music_volume * base)
+        return _clamp(self.music_volume * base * self.duck)
 
     def _apply_music_volume(self) -> None:
-        if self._fade_out_until is None:
+        if self.layers_on:
+            self._apply_layers()
+        elif self._fade_out_until is None:
             self.backend.music_set_volume(self._track_volume())
 
     # -------------------------------------------------------------- efeitos
@@ -311,8 +408,9 @@ class AudioManager:
             self._cache[rel] = self.backend.load_sound(self.audio_dir / rel)
         return self._cache[rel]
 
-    def play(self, cue: str) -> bool:
-        """Toca o cue (variacao sorteada). Devolve True se mandou tocar de fato."""
+    def play(self, cue: str, step: int = 1) -> bool:
+        """Toca o cue (variacao sorteada). Devolve True se mandou tocar de fato. `step` > 1 sobe
+        o tom (sequencia de derrotas)."""
         self.requests[cue] += 1
         self.total_requests += 1
         spec = self.catalog.get("sfx", {}).get(cue)
@@ -321,7 +419,7 @@ class AudioManager:
         now = self.clock_ms()
         cd = spec.get("cooldown_ms", 0)
         last = self._last_ms.get(cue)
-        if cd and last is not None and now - last < cd:
+        if cd and step == 1 and last is not None and now - last < cd:
             return False
         self._last_ms[cue] = now
         files = list(spec["files"])
@@ -331,9 +429,91 @@ class AudioManager:
         for rel in files[first:] + files[:first]:       # se a variacao falta, tenta a outra
             snd = self._sound(rel)
             if snd is not None:
+                if step > 1 and hasattr(self.backend, "pitched"):
+                    # sequencia de derrotas: o som sobe de tom
+                    tones = timing.current().audio.tom_sequencia.as_dict()
+                    key = (rel, min(step, max(int(k) for k in tones)))
+                    if key not in self._pitched:
+                        self._pitched[key] = self.backend.pitched(snd, tones[str(key[1])])
+                    snd = self._pitched[key]
                 self.backend.play_sound(snd, self.sfx_volume * _clamp(spec.get("volume", 1.0)))
                 return True
         return False
+
+    # -------------------------------------------------------------- voz
+    def voice(self, rel: str) -> bool:
+        """Toca uma fala gravada (`assets/audio/<rel>`) no canal da voz."""
+        self.voice_requests.append(rel)
+        if self.muted or not rel or not self.backend.available or self.voice_volume <= 0:
+            return False
+        snd = self._sound(rel)
+        if snd is None:
+            return False
+        play = getattr(self.backend, "play_voice", self.backend.play_sound)
+        play(snd, self.voice_volume)
+        return True
+
+    def voice_length(self, rel: str) -> float:
+        """Duracao (s) da fala gravada; 0 sem mixer, sem arquivo ou sem como medir."""
+        if not rel or not self.backend.available or not hasattr(self.backend, "length"):
+            return 0.0
+        snd = self._sound(rel)
+        return self.backend.length(snd) if snd is not None else 0.0
+
+    # -------------------------------------------------------------- camadas
+    def preload_step(self) -> bool:
+        """Carrega UMA camada ainda nao carregada (chamar fora do duelo, um passo por quadro):
+        decodificar as tres na entrada do duelo trava o navegador. False = nada a fazer."""
+        if not self.backend.available or not hasattr(self.backend, "layers_start"):
+            return False
+        for rel in (stage.music_cfg().get("camadas") or {}).values():
+            if rel not in self._cache:
+                self._sound(rel)
+                return True
+        return False
+
+    def play_layers(self, context: str, layers: list[tuple[str, float]]) -> bool:
+        """Musica em camadas sincronizadas: [(arquivo, ganho)]. Chamar a cada quadro com os
+        ganhos atuais. False = indisponivel (use a faixa do contexto)."""
+        if not layers or not self.backend.available or not hasattr(self.backend, "layers_start"):
+            return False
+        targets = [g for _, g in layers]
+        if not self.layers_on:
+            sounds = [self._sound(rel) for rel, _ in layers]
+            if any(s is None for s in sounds):
+                return False
+            self.backend.music_stop()
+            self._fade_out_until = None
+            self._layer_gains = list(targets)
+            start = [0.0 if self.muted else self.music_volume * g * self.duck for g in targets]
+            if not self.backend.layers_start(sounds, start):
+                return False
+            self.layers_on = True
+            self.playing = None
+            self.track = "camadas"
+        self.context = context
+        self._layer_targets = targets
+        return True
+
+    def _apply_layers(self) -> None:
+        base = 0.0 if self.muted else self.music_volume * self.duck
+        self.backend.layers_set_volume([_clamp(base * g) for g in self._layer_gains])
+
+    def stop_layers(self) -> None:
+        if self.layers_on:
+            self.layers_on = False
+            self.backend.layers_stop()
+            self.track = None
+
+    def cut_music(self) -> None:
+        """Golpe final: a musica para na hora (volta no proximo contexto pedido)."""
+        if self.layers_on or self.track is not None:
+            self.stop_music()
+
+    def set_duck(self, value: float) -> None:
+        if value != self.duck:
+            self.duck = value
+            self._apply_music_volume()
 
     # -------------------------------------------------------------- musica
     def music_for(self, context: str) -> str | None:
@@ -341,6 +521,7 @@ class AudioManager:
 
     def set_context(self, context: str) -> None:
         """Pede a musica do contexto. Mesma faixa ja tocando/pedida: nao faz nada."""
+        self.stop_layers()
         self.context = context
         track = self.music_for(context)
         if track is None or track == self.track:
@@ -364,12 +545,19 @@ class AudioManager:
             self.playing = None
 
     def stop_music(self) -> None:
+        self.stop_layers()
         self.track = self.playing = self.context = None
         self._fade_out_until = None
         self.backend.music_stop()
 
     def update(self, dt: float = 0.0) -> None:
-        """Anda a troca de musica (fade-out da atual, depois fade-in da nova)."""
+        """Anda a troca de musica (fade-out da atual, depois fade-in da nova) e as camadas."""
+        if self.layers_on:
+            step = max(0.0, dt) / timing.current().audio.camada_fade
+            self._layer_gains = [min(t, g + step) if t > g else max(t, g - step)
+                                 for g, t in zip(self._layer_gains, self._layer_targets)]
+            self._apply_layers()
+            return
         if self._fade_out_until is None:
             return
         left = self._fade_out_until - self.clock_ms()
@@ -424,6 +612,37 @@ def music(context: str) -> None:
 
 def update(dt: float = 0.0) -> None:
     _current.update(dt)
+
+
+def voice(rel: str) -> None:
+    _current.voice(rel)
+
+
+def voice_length(rel: str) -> float:
+    return _current.voice_length(rel)
+
+
+def scene_music(context: str, duel: Any = None) -> None:
+    """Musica do quadro. `duel` = Controller do duelo na tela: o comum usa as camadas do
+    stage.json (chefe mantem a faixa propria), abaixa na fala e corta no golpe final."""
+    mgr = _current
+    if duel is None:
+        mgr.preload_step()
+        mgr.set_duck(1.0)
+        mgr.set_context(context)
+        return
+    if duel.music_cut:
+        mgr.cut_music()
+        return
+    mgr.set_duck(stage.duck() if duel.balloon is not None else 1.0)
+    if context == "duelo":
+        sh = duel.shown
+        layers = stage.music_layers(max(sh.me.turns_taken, sh.opponent.turns_taken),
+                                    [(sh.me.leader_hp, sh.me.leader_hp_max),
+                                     (sh.opponent.leader_hp, sh.opponent.leader_hp_max)])
+        if mgr.play_layers(context, layers):
+            return
+    mgr.set_context(context)
 
 
 # ------------------------------------------------------------------ hover
