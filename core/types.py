@@ -27,6 +27,17 @@ class Cat:
     mania: str | None = None            # id de data/manias.json (None = sem manias)
 
 
+@dataclass
+class NightState:
+    """Onde o jogador esta na Primeira Noite (vai no save). Ver core/first_night.py."""
+    step: str = "nome"              # "nome" | "duelo" | "truque" | "festa"
+    duel: int = 0                   # indice do duelo atual em data/primeira_noite.json
+    name: str | None = None         # nome do vira-lata
+    trick: str | None = None        # truque escolhido
+    defeats: dict[str, int] = field(default_factory=dict)   # id do duelo -> derrotas
+    new_game: bool = False          # comecou no NOVO JOGO: o gato substituido sai da colecao
+
+
 @dataclass(frozen=True)
 class Stats:
     cost: int
@@ -50,6 +61,7 @@ class Content:
     manias: dict[str, dict[str, Any]] = field(default_factory=dict)   # data/manias.json
     collars: dict[str, dict[str, Any]] = field(default_factory=dict)  # data/collars.json
     progression: dict[str, Any] | None = None   # data/progression.json (None = tudo liberado)
+    night: dict[str, Any] | None = None   # data/primeira_noite.json (None = sem a noite)
 
 
 # ---------------------------------------------------------------- duelo
@@ -99,6 +111,7 @@ class DeckSpec:
     leader_hp_max: int | None = None    # None = igual ao HP inicial do Lider
     collars: tuple[str, ...] = ()       # coleiras da run (data/collars.json)
     mania_in_hand: bool = False         # tutorial: mao inicial com um gato com mania
+    ordered: bool = False               # nao embaralhar: `cats` + `cards` ja na ordem (topo = 0)
 
 
 @dataclass

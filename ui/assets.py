@@ -115,3 +115,19 @@ def sleeping(breed: str | None, t: float) -> pygame.Surface | None:
         return img.subsurface(pygame.Rect(col * fw, info["row"] * fh, fw, fh))
     except (ValueError, KeyError):
         return None
+
+
+# ------------------------------------------------------------------ Primeira Noite
+def jump(frame: int) -> pygame.Surface | None:
+    """Quadro 96x96 do vira-lata pulando (assets/stage/noite/pulo)."""
+    return _frame("stage/noite", "pulo", f"pulo_{frame}")
+
+
+def pointer(name: str) -> tuple[pygame.Surface | None, tuple[int, int]]:
+    """(mao "mao_solta"|"mao_aperta"|"mao_segura", pixel que fica sobre o alvo)."""
+    tip = _json("stage/noite/mao.json").get("ponta", (32, 16))
+    return _frame("stage/noite", "mao", name), (tip[0], tip[1])
+
+
+def cup() -> pygame.Surface | None:
+    return image("stage/noite/taca.png")

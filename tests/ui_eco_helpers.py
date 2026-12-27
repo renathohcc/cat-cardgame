@@ -17,6 +17,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 
 from core import Cat, SaveData, kennel_slots, new_game, occupied, save_to_dict, write_save
+from noite_helpers import sair_da_noite
 from ui import font
 from ui.controller import load_game_content
 from ui.daycycle import fixed_clock
@@ -46,7 +47,7 @@ def hub_no_cercado(save: SaveData | None = None, save_path: Path | None = None) 
     h = new_hub(save_path)
     if save is None:
         h.click(("menu", "new_game"))
-        h.save.progress["estreia_vencida"] = True      # E1.9: Liga e breed abertos
+        sair_da_noite(h)                                # Liga e breed abertos
     else:
         h.adopt_save(save)
         h.enter_pen()

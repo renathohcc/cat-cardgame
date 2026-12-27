@@ -57,7 +57,7 @@ def test_entrada_fala_quando_o_duelo_abre_e_mostra_o_balao(content, som):
 
 
 def test_rival_sem_palco_nao_fala(content, som):
-    c = cena(content, enemy_id="irmaos-pimenta", player_field={0: fc(5, 5)})
+    c = cena(content, enemy_id="berenice-da-matilha", player_field={0: fc(5, 5)})
     atacar(c)
     assentar(c)
     assert som.voices == [] and c.balloon is None

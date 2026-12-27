@@ -23,7 +23,8 @@ import pygame
 
 from core import cat_stats, new_game, read_save, save_to_dict, write_save
 from ui import layout_hub as LH
-from ui_eco_helpers import iniciar_liga
+from noite_helpers import sair_da_noite
+from ui_eco_helpers import draw_texts, iniciar_liga
 from ui.controller import load_game_content
 from ui.hub_controller import HubController
 from ui.render import UIState
@@ -34,6 +35,7 @@ from ui.theme import H, W
 def _col(h) -> None:
     """O hub agora abre no cercado (Criatorio animado): segue o fluxo antigo (adocao pendente
     ou colecao) pelos botoes do painel."""
+    sair_da_noite(h)
     if h.mode == "cercado":
         h.click(("pen_btn", "adocao" if h.adoption_pending else "colecao"))
 
@@ -45,16 +47,15 @@ def content():
     return load_game_content()
 
 
-def test_antes_da_estreia_iniciar_run_abre_o_torneio_so_com_a_estreia(content, tmp_path):
+def test_depois_da_noite_o_torneio_so_oferece_a_liga(content, tmp_path):
     h = HubController(content, tmp_path / "save.json", SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
-    _col(h)
-    h.click(("start",))
+    sair_da_noite(h)
+    h.click(("pen_btn", "start"))
     assert h.mode == "torneio"
-    h.click(("stage", "liga"))                  # bloqueada: nada acontece
-    assert h.mode == "torneio" and h.rc is None
-    h.click(("stage", "estreia"))
-    assert h.mode == "run" and h.rc.run.stage == "estreia"
+    assert tuple(h.stage_choices()) == ("liga",)        # a Estreia antiga nao aparece mais
+    h.click(("stage", "liga"))
+    assert h.mode == "run" and h.rc.run.stage == "liga"
 
 
 def hub_disco(content, tmp_path: Path, seed: int = SEED) -> tuple[HubController, Path]:
@@ -280,10 +281,12 @@ def caminho_invalido(tmp_path: Path) -> Path:
 def test_falha_de_gravacao_no_novo_jogo_vira_aviso_sem_excecao(content, tmp_path):
     h = HubController(content, caminho_invalido(tmp_path), SEED, ai_delay=0.0)
     h.click(("menu", "new_game"))
+    assert h.mode == "noite"                       # o aviso aparece ja na noite, na tela
+    assert h.toast is not None and "salvar" in h.toast.text.lower()
+    assert any("salvar" in t.lower() for t in draw_texts(h))
     _col(h)
     _col(h)
     assert h.mode == "colecao"
-    assert h.col.toast is not None and "salvar" in h.col.toast.text.lower()
 
 
 def test_falha_de_gravacao_ao_mudar_deck_e_renomear_nao_levanta(content, tmp_path):

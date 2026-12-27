@@ -27,6 +27,26 @@
       "cenario": "beco",
       "max_vozes_por_turno": 1,
       "carta_forte_custo": 3,
+      "posicao_x": -22,
+      "musica": {"camadas": {
+        "base": "music/duelo_camada_base.ogg",
+        "percussao": "music/duelo_camada_percussao.ogg",
+        "tensao": "music/duelo_camada_tensao.ogg"
+      }},
+      "falas_noite": {
+        "noite_provoca": {"chance": 1.0, "expressao": "provocando", "linhas": [
+          {"texto": "Perdido, novato? O beco é meu!", "audio": "voz/tonho/noite_provoca_1.ogg"}
+        ]},
+        "noite_gato": {"chance": 1.0, "expressao": "atingido", "linhas": [
+          {"texto": "Ei! Até gato você acha na rua?!", "audio": "voz/tonho/noite_gato_1.ogg"}
+        ]},
+        "noite_truque": {"chance": 1.0, "expressao": "normal", "linhas": [
+          {"texto": "Toma. Não fui eu que dei.", "audio": "voz/tonho/noite_truque_1.ogg"}
+        ]},
+        "noite_revanche": {"chance": 1.0, "expressao": "provocando", "linhas": [
+          {"texto": "De novo? Gostei da sua teimosia.", "audio": "voz/tonho/noite_revanche_1.ogg"}
+        ]}
+      },
       "falas": {
         "entrada": {"chance": 1.0, "expressao": "provocando", "linhas": [
           {"texto": "Hoje é meu dia! Eu acho.", "audio": "voz/tonho/entrada_1.ogg"},
@@ -57,6 +77,50 @@
         ]},
         "derrota": {"chance": 1.0, "expressao": "desesperado", "linhas": [
           {"texto": "Foi o vento. Revanche amanhã?", "audio": "voz/tonho/derrota_1.ogg"}
+        ]}
+      }
+    },
+    "irmaos-pimenta": {
+      "retrato": "rivals/irmaos-pimenta",
+      "cenario": "telhado",
+      "max_vozes_por_turno": 1,
+      "carta_forte_custo": 3,
+      "posicao_x": -6,
+      "musica": {"intro": "music/pimenta_intro.ogg", "camadas": {
+        "base": "music/pimenta_camada_base.ogg",
+        "percussao": "music/pimenta_camada_percussao.ogg",
+        "tensao": "music/pimenta_camada_tensao.ogg"
+      }},
+      "falas": {
+        "entrada": {"chance": 1.0, "expressao": "provocando", "linhas": [
+          {"texto": "Chegou o lanche! Meu lanche!", "audio": "voz/irmaos-pimenta/entrada_1.ogg", "partes": [{"voz": 1, "texto": "Chegou o lanche!"}, {"voz": 2, "texto": "Meu lanche!"}]},
+          {"texto": "Dois contra um. Que justo!", "audio": "voz/irmaos-pimenta/entrada_2.ogg", "partes": [{"voz": 1, "texto": "Dois contra um."}, {"voz": 2, "texto": "Que justo!"}]}
+        ]},
+        "carta_forte": {"chance": 0.33, "expressao": "provocando", "linhas": [
+          {"texto": "Olha essa! Fui eu que pensei!", "audio": "voz/irmaos-pimenta/carta_forte_1.ogg", "partes": [{"voz": 1, "texto": "Olha essa!"}, {"voz": 2, "texto": "Fui eu que pensei!"}]},
+          {"texto": "Segura, novato!", "audio": "voz/irmaos-pimenta/carta_forte_2.ogg", "partes": [{"voz": 2, "texto": "Segura, novato!"}]}
+        ]},
+        "golpe_no_lider": {"chance": 1.0, "expressao": "atingido", "linhas": [
+          {"texto": "Ai! Foi culpa sua!", "audio": "voz/irmaos-pimenta/golpe_no_lider_1.ogg", "partes": [{"voz": 1, "texto": "Ai! Foi culpa sua!"}]},
+          {"texto": "Ei, minha orelha!", "audio": "voz/irmaos-pimenta/golpe_no_lider_2.ogg", "partes": [{"voz": 2, "texto": "Ei, minha orelha!"}]}
+        ]},
+        "perde_gato": {"chance": 0.33, "expressao": "atingido", "linhas": [
+          {"texto": "Volta aqui, bobão!", "audio": "voz/irmaos-pimenta/perde_gato_1.ogg", "partes": [{"voz": 2, "texto": "Volta aqui, bobão!"}]},
+          {"texto": "Esse era meu favorito!", "audio": "voz/irmaos-pimenta/perde_gato_2.ogg", "partes": [{"voz": 1, "texto": "Esse era meu favorito!"}]}
+        ]},
+        "lider_em_perigo": {"chance": 1.0, "uma_vez": true, "expressao": "desesperado", "linhas": [
+          {"texto": "Plano B! Que plano B?!", "audio": "voz/irmaos-pimenta/lider_em_perigo_1.ogg", "partes": [{"voz": 1, "texto": "Plano B!"}, {"voz": 2, "texto": "Que plano B?!"}]},
+          {"texto": "Mãe! Quer dizer... nada.", "audio": "voz/irmaos-pimenta/lider_em_perigo_2.ogg", "partes": [{"voz": 2, "texto": "Mãe! Quer dizer... nada."}]}
+        ]},
+        "golpe_final": {"chance": 1.0, "expressao": "provocando", "linhas": [
+          {"texto": "Um, dois, JÁ!", "audio": "voz/irmaos-pimenta/golpe_final_1.ogg", "partes": [{"voz": "juntos", "texto": "Um, dois, JÁ!"}]},
+          {"texto": "Essa é minha! Nossa!", "audio": "voz/irmaos-pimenta/golpe_final_2.ogg", "partes": [{"voz": 2, "texto": "Essa é minha!"}, {"voz": 1, "texto": "Nossa!"}]}
+        ]},
+        "vitoria": {"chance": 1.0, "expressao": "provocando", "linhas": [
+          {"texto": "Ganhei! GANHAMOS!", "audio": "voz/irmaos-pimenta/vitoria_1.ogg", "partes": [{"voz": 1, "texto": "Ganhei!"}, {"voz": 2, "texto": "GANHAMOS!"}]}
+        ]},
+        "derrota": {"chance": 1.0, "expressao": "desesperado", "linhas": [
+          {"texto": "Foi o vento. Foi ele!", "audio": "voz/irmaos-pimenta/derrota_1.ogg", "partes": [{"voz": 1, "texto": "Foi o vento."}, {"voz": 2, "texto": "Foi ele!"}]}
         ]}
       }
     }

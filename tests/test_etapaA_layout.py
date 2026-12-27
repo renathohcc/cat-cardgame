@@ -65,7 +65,15 @@ def test_rival_grande_nao_invade_slots_mao_nem_fim_de_turno(content, monkeypatch
     r = desenhado(render_stage.draw_rival, c, UIState())
     assert r.w > 0 and r.h > 100, "o rival precisa aparecer grande"
     alvos = {**slots(), **mao(), "fim de turno": L.pass_rect()}
-    assert [n for n, a in alvos.items() if r.colliderect(a)] == []
+    cobre = {n: r.clip(a) for n, a in alvos.items() if r.colliderect(a)}
+    if rival == TONHO:
+        assert list(cobre) == []
+    else:
+        # Os dois irmaos sao largos: o da direita passa da coluna e fica POR BAIXO do 1o slot
+        # (previa aprovada; o slot e desenhado por cima, ver o teste de pixels abaixo). So a
+        # coluna 0 e no maximo um quarto da largura do slot.
+        assert set(cobre) <= {"slot enemy 0", "slot player 0"}
+        assert all(c.w <= L.slot_rect("player", 0).w // 4 for c in cobre.values()), cobre
 
 
 @pytest.mark.parametrize("rival", [TONHO, "irmaos-pimenta"])

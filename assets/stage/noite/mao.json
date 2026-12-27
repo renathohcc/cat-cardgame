@@ -1,0 +1,42 @@
+{
+  "image": "mao.png",
+  "size": [
+    240,
+    80
+  ],
+  "sprites": {
+    "mao_solta": {
+      "x": 0,
+      "y": 0,
+      "w": 80,
+      "h": 80
+    },
+    "mao_aperta": {
+      "x": 80,
+      "y": 0,
+      "w": 80,
+      "h": 80
+    },
+    "mao_segura": {
+      "x": 160,
+      "y": 0,
+      "w": 80,
+      "h": 80
+    }
+  },
+  "ponta": [
+    32,
+    16
+  ],
+  "anims": {
+    "apertar": {
+      "frames": [
+        "mao_solta",
+        "mao_aperta",
+        "mao_segura"
+      ],
+      "ms": 160,
+      "loop": false
+    }
+  }
+}

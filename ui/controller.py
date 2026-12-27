@@ -116,6 +116,12 @@ def load_game_content() -> Content:
 
 
 class Controller:
+    night = False             # duelo da Primeira Noite (ui/night_controller.py)
+
+    def shows(self, part: str) -> bool:
+        """Parte da tela ja ensinada? (a noite esconde as que faltam; o resto mostra tudo)."""
+        return True
+
     def __init__(self, content: Content, seed: int, *, ai_delay: float | None = None,
                  seed_source: Callable[[], int] | None = None, enemy_id: str | None = None,
                  enemy_random: bool = False, player_spec: DeckSpec | None = None,

@@ -152,10 +152,15 @@ def test_rival_sem_falas_fica_calado(cfg):
     assert d.balloon is None
 
 
-@pytest.mark.parametrize("rival", ["irmaos-pimenta", None, "nao-existe"])
-def test_so_o_tonho_tem_palco_os_outros_usam_o_beco(rival):
+@pytest.mark.parametrize("rival", ["berenice-da-matilha", None, "nao-existe"])
+def test_rival_sem_palco_usa_o_beco(rival):
     assert stage.rival_cfg(rival) is None
     assert stage.scenario(rival) == "beco"
+
+
+def test_os_irmaos_pimenta_tem_palco_proprio_no_telhado():
+    assert stage.rival_cfg("irmaos-pimenta") is not None
+    assert stage.scenario("irmaos-pimenta") == "telhado"
 
 
 # ------------------------------------------------------------------ niveis de golpe

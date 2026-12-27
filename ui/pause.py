@@ -18,9 +18,11 @@ from ui.options import Options, OptionsScreen
 from ui.theme import C
 
 LABEL = {"continue": "CONTINUAR", "options": "OPÇÕES", "abandon": "ABANDONAR RUN",
-         "menu": "SAIR PARA O MENU", "quit": "SAIR DO JOGO"}
+         "menu": "SAIR PARA O MENU", "quit": "SAIR DO JOGO", "skip": "PULAR"}
 DANGER = (160, 64, 64)
-ASK_TEXT = {"quit": ("SAIR DO JOGO?", "A run conta como derrota. O já vencido fica.")}
+ASK_TEXT = {"quit": ("SAIR DO JOGO?", "A run conta como derrota. O já vencido fica."),
+            "skip": ("PULAR A ABERTURA?", "A Primeira Noite acaba agora, sem volta.")}
+ASK_YES = {"quit": "SIM, SAIR", "skip": "SIM, PULAR"}
 
 
 class Overlay:
@@ -47,8 +49,8 @@ class Overlay:
     def take_action(self) -> str | None:
         return self.actions.pop(0) if self.actions else None
 
-    def open_pause(self, *, run: bool = False, menu: bool = False) -> None:
-        self.items = ["continue", "options"] + (["abandon"] if run else []) + (["menu"] if menu else []) + ["quit"]
+    def open_pause(self, *, run: bool = False, menu: bool = False, skip: bool = False) -> None:
+        self.items = ["continue", "options"] + (["skip"] if skip else []) + (["abandon"] if run else []) + (["menu"] if menu else []) + ["quit"]
         self.ask_run = run
         self.view, self.focus, self.from_pause = "pause", 0, True
         audio.sfx("ui_open_modal")
@@ -162,9 +164,9 @@ class Overlay:
             audio.sfx("ui_click")
             self.view = "options"
             self.screen.focus = 0
-        elif name == "quit" and self.ask_run:
+        elif name == "skip" or name == "quit" and self.ask_run:
             audio.sfx("ui_open_modal")
-            self.view, self.ask_what, self.ask_focus = "ask", "quit", 1
+            self.view, self.ask_what, self.ask_focus = "ask", name, 1      # NAO em destaque
         else:
             audio.sfx("ui_click")
             self.actions.append(name)
@@ -198,5 +200,5 @@ class Overlay:
         font.draw(surf, body, p.centerx, p.y + 80, C["text"], 1, "center")
         for name, r in LO.ask_buttons().items():
             yes = name == "ask_yes"
-            Wd.button(surf, r, "SIM, SAIR" if yes else "NÃO, VOLTAR", mouse, scale=2,
+            Wd.button(surf, r, ASK_YES.get(self.ask_what, "SIM") if yes else "NÃO, VOLTAR", mouse, scale=2,
                       base=DANGER if yes else None, focus=(self.ask_focus == 0) == yes)

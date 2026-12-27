@@ -3,6 +3,7 @@ e confere referências cruzadas (decks dos inimigos, manias, coleiras, mapa)."""
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from jsonschema import Draft202012Validator
 
@@ -10,6 +11,9 @@ DATA = Path(__file__).resolve().parent
 SCHEMAS = DATA / "schemas"
 ASSETS = DATA.parent / "assets"
 EXPRESSIONS = ("normal", "provocando", "atingido", "desesperado")
+# Rivais com arte, vozes e trilha ainda em producao: o que falta deles (e as falas da
+# Primeira Noite) sai como "pendente", nao como "aviso". Tirar daqui quando os arquivos chegarem.
+PENDING_RIVALS: set[str] = set()
 
 
 def _load(name: str) -> dict:
@@ -448,22 +452,94 @@ def check_stage(docs: dict[str, dict]) -> int:
         for bid, raca in stage["racas"].items():
             if raca["efeito"] not in anims:
                 print(f"aviso stage: racas.{bid}: efeito '{raca['efeito']}' sem arte em assets/stage/golpes.json")
-    scenes = {stage["cenario_padrao"], *(r["cenario"] for r in stage["rivais"].values())}
+    ready = [r for rid, r in stage["rivais"].items() if rid not in PENDING_RIVALS]
+    scenes = {stage["cenario_padrao"], *(r["cenario"] for r in ready)}
     files += [ASSETS / "stage" / scene / "fundo.png" for scene in sorted(scenes)]
+    pending: list[Path] = []
     for rid, rival in stage["rivais"].items():
         if rid not in enemies:
             fail(f"rival '{rid}' não existe em enemies.json")
-        files += [ASSETS / rival["retrato"] / f"{n}.png" for n in EXPRESSIONS]
-        for momento, fala in rival["falas"].items():
-            for n, linha in enumerate(fala["linhas"], 1):
-                if not linha["audio"].endswith(f"/{momento}_{n}.ogg"):
-                    fail(f"{rid}: áudio '{linha['audio']}' deveria terminar em {momento}_{n}.ogg")
-                files.append(ASSETS / "audio" / linha["audio"])
-    missing = sum(not f.exists() for f in files)
-    if missing:
-        print(f"aviso stage: {missing} de {len(files)} arquivos de assets/ ainda não existem")
+        dest = pending if rid in PENDING_RIVALS else files
+        dest += [ASSETS / rival["retrato"] / f"{n}.png" for n in EXPRESSIONS]
+        if rid in PENDING_RIVALS:
+            dest.append(ASSETS / "stage" / rival["cenario"] / "fundo.png")
+        dest += [ASSETS / "audio" / p for p in rival["musica"]["camadas"].values()]
+        if "intro" in rival["musica"]:
+            dest.append(ASSETS / "audio" / rival["musica"]["intro"])
+        for group, target in (("falas", dest), ("falas_noite", pending)):
+            for momento, fala in rival.get(group, {}).items():
+                for n, linha in enumerate(fala["linhas"], 1):
+                    if not linha["audio"].endswith(f"/{momento}_{n}.ogg"):
+                        fail(f"{rid}: áudio '{linha['audio']}' deveria terminar em {momento}_{n}.ogg")
+                    partes = linha.get("partes")
+                    if partes and " ".join(p["texto"] for p in partes) != linha["texto"]:
+                        fail(f"{rid}: {momento}_{n}: 'partes' não forma o texto do balão")
+                    target.append(ASSETS / "audio" / linha["audio"])
+    for label, group in (("aviso", files), ("pendente", pending)):
+        missing = sum(not f.exists() for f in set(group))
+        if missing:
+            print(f"{label} stage: {missing} de {len(set(group))} arquivos de assets/ ainda não existem")
     if not errors:
         print("ok stage")
+    return errors
+
+
+def check_first_night(docs: dict[str, dict]) -> int:
+    """Referências cruzadas da Primeira Noite (core.night_check) e o que o roteiro promete."""
+    needed = ("primeira_noite", "stage", "breeds", "natures", "manias", "effects", "specials", "enemies")
+    if any(n not in docs for n in needed):
+        print("FALHA primeira_noite: arquivos ausentes ou inválidos")
+        return 1
+    sys.path.insert(0, str(DATA.parent))
+    try:
+        from core.night_check import PLAYER_CAT, TRICK, check_night
+    finally:
+        sys.path.pop(0)
+    night = docs["primeira_noite"]
+    by_id = {n: {x["id"]: x for x in docs[n][n]}
+             for n in ("breeds", "natures", "manias", "effects", "specials", "enemies")}
+    try:
+        check_night(SimpleNamespace(night=night, **by_id))
+    except ValueError as e:
+        print(f"FALHA {e}")
+        return 1
+    errors = 0
+
+    def fail(msg: str) -> None:
+        nonlocal errors
+        print(f"FALHA primeira_noite: {msg}")
+        errors += 1
+
+    cats = {c["id"]: c for c in night["time"]}
+    known = {PLAYER_CAT, TRICK, *cats, *night["cartas"]}
+    for duel in night["duelos"]:
+        if duel["rival"] not in docs["stage"]["rivais"]:
+            fail(f"{duel['id']}: rival '{duel['rival']}' sem entrada em stage.json")
+        ids = [x["id"] for x in duel["licoes"]]
+        if len(ids) != len(set(ids)):
+            fail(f"{duel['id']}: ids de lição repetidos")
+        for lesson in duel["licoes"]:
+            card = lesson.get("exige", {}).get("carta")
+            if card is not None and card not in known:
+                fail(f"{duel['id']}: lição '{lesson['id']}' pede carta inexistente '{card}'")
+    first, second = night["duelos"][0], night["duelos"][1]
+    if any(cats.get(c, {}).get("mania") for c in first.get("ordem_jogador", [])):
+        fail("duelo 1: os gatos do jogador não podem ter mania")
+    for key in ("ordem_jogador", "ordem_rival"):
+        if key not in first or key not in second:
+            fail(f"duelos 1 e 2 precisam de {key}")
+    full = sorted([PLAYER_CAT, TRICK, *cats, *night["cartas"]])
+    if sorted(second.get("ordem_jogador", [])) != full:
+        fail("duelo 2: ordem_jogador deve listar o deck inteiro")
+    deck = sorted(e["carta"] for e in by_id["enemies"][second["rival"]]["deck"] for _ in range(e["qtd"]))
+    if sorted(second.get("ordem_rival", [])) != deck:
+        fail("duelo 2: ordem_rival deve listar o deck inteiro do rival")
+    hand = second.get("ordem_jogador", [])[:4]
+    if not {PLAYER_CAT, TRICK} <= set(hand) or not any(
+            cats.get(c, {}).get("mania") == "miado-das-tres" for c in hand):
+        fail("duelo 2: a mão inicial precisa do vira-lata, do Siamês com miado-das-tres e do truque")
+    if not errors:
+        print("ok primeira_noite")
     return errors
 
 
@@ -476,6 +552,7 @@ def main() -> int:
     errors += check_etapa1(docs)
     errors += check_progression(docs)
     errors += check_stage(docs)
+    errors += check_first_night(docs)
     return 1 if errors else 0
 
 

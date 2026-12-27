@@ -88,8 +88,9 @@ def new_duel(content: Content, rng: Random, player: DeckSpec, enemy: DeckSpec,
                                    player.leader_hp_max, player.collars),
              "enemy": _side_state(rules, ec, enemy.leader_hp, enemy.rule,
                                   enemy.leader_hp_max, enemy.collars)}
-    rng.shuffle(sides["player"].deck)
-    rng.shuffle(sides["enemy"].deck)
+    for side, spec in (("player", player), ("enemy", enemy)):
+        if not spec.ordered:
+            rng.shuffle(sides[side].deck)
     for side, spec in (("player", player), ("enemy", enemy)):
         if spec.mania_in_hand:
             _mania_to_hand(sides[side].deck, rules["initial_hand"], rng)

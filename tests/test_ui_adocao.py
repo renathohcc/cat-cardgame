@@ -24,7 +24,8 @@ import ui.hub_controller as hub_mod
 from core import (create_adoption, donation_value, has_pending_adoption, new_game, read_save,
                   write_save)
 from ui import layout_hub as LH
-from ui_eco_helpers import iniciar_liga
+from noite_helpers import sair_da_noite
+from ui_eco_helpers import draw_texts, iniciar_liga
 from ui.controller import load_game_content
 from ui.hub_controller import HubController
 from ui.render import UIState
@@ -35,6 +36,7 @@ from ui.theme import H, W
 def _col(h) -> None:
     """O hub agora abre no cercado (Criatorio animado): segue o fluxo antigo (adocao pendente
     ou colecao) pelos botoes do painel."""
+    sair_da_noite(h)
     if h.mode == "cercado":
         h.click(("pen_btn", "adocao" if h.adoption_pending else "colecao"))
 
@@ -652,10 +654,13 @@ def test_falha_no_backup_nao_impede_o_jogo_novo(content, tmp_path):
     antigo = p.read_bytes()
     (tmp_path / "save.json.bak").mkdir()       # destino do backup impossivel (e uma pasta)
     h = HubController(content, p, SEED + 100, ai_delay=0.0)
-    novo_jogo_confirmado(h)
+    h.click(("menu", "new_game"))
+    h.click(("confirm_yes",))
+    assert h.mode == "noite"                   # o aviso aparece ja na noite, na tela
+    assert h.toast is not None and "backup" in h.toast.text.lower()
+    assert any("backup" in t.lower() for t in draw_texts(h))
     s = read_save(p, content)
     assert len(s.cats) == 12 and p.read_bytes() != antigo
-    assert h.col.toast is not None and "backup" in h.col.toast.text.lower()
 
 
 def test_backup_save_devolve_none_em_memoria_e_sem_arquivo(content, tmp_path):

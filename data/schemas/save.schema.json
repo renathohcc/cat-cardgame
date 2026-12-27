@@ -273,6 +273,19 @@
       "minimum": 0,
       "default": 0
     },
+    "first_night": {
+      "type": "object",
+      "properties": {
+        "new_game": {"type": "boolean"},
+        "step": {"enum": ["nome", "duelo", "truque", "festa"]},
+        "duel": {"type": "integer", "minimum": 0},
+        "name": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 16}]},
+        "trick": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}]},
+        "defeats": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+      },
+      "required": ["step", "duel", "name", "trick", "defeats"],
+      "additionalProperties": false
+    },
     "lifetime": {
       "type": "object",
       "properties": {

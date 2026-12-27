@@ -128,8 +128,8 @@ Fonte: `docs/propostas/2026-12-26-demo-itch-polimento.md`. **Vale mais que o "Ro
 
 | Etapa | Entrega | Pronta quando | Status |
 | --- | --- | --- | --- |
-| A | Um duelo perfeito (só o Tonho) | 3 pessoas jogam e alguém pede outro | implementada e revisada (`reports/A1` a `A6`, `pytest` 4562 verdes); vozes ElevenLabs e música A aprovadas pelo Renatho em 2026-12-27; commit e build em `build/out/`. **Aguarda 3 pessoas jogarem.** Abertos: golpe final "sempre" x 1 voz por turno; chefe sem as 3 camadas; menu web engasga ~1,2 s ao abrir |
-| B | A Primeira Noite, cenas 1 a 6 | 5 de 5 novatos vencem a final | pendente |
+| A | Um duelo perfeito (só o Tonho) | 3 pessoas jogam e alguém pede outro | implementada e revisada (`reports/A1` a `A6`, `pytest` 4562 verdes); vozes ElevenLabs e música A aprovadas pelo Renatho em 2026-12-27; commit e build em `build/out/`. **CONCLUÍDA em 2026-12-27:** o Renatho e os testadores aprovaram trilha e falas do Tonho 100%. Fica como está: 1 voz por turno também no golpe final, chefe sem as 3 camadas (rever na E, com a trilha própria). Pendente para a G: menu web engasga ~1,2 s ao abrir |
+| B | A Primeira Noite, cenas 1 a 6 | 5 de 5 novatos vencem a final | em andamento: D1 a D4 e arte aprovadas; trilha dos Pimenta = B com introdução crescente (2026-12-27). Specs em `docs/propostas/2026-12-27-*-etapa-b.md`; implementada e revisada (`reports/B1` a `B5`, `B-build`, `pytest` 4854 verdes); build em `build/out/`. O Renatho jogou, aprovou ("ficou bem bom") e pediu o commit em 2026-12-27. **Aguarda 5 novatos.** Pendências: regravar `lider_em_perigo_1_a`; pré-carga da trilha ao retomar direto na final (~1,1 s) |
 | C | Laços em rascunho | passa no teste de corte | pendente |
 | D | Quintal como menu, cenas 7 a 10, breed 1+1 | ninguém pergunta "onde clico?" | pendente |
 | E | Liga de 5 paradas, 2 rivais novos, regras dos rivais (medidas antes), tela VS | nenhum rival repetido; metas medidas | pendente |
@@ -138,6 +138,7 @@ Fonte: `docs/propostas/2026-12-26-demo-itch-polimento.md`. **Vale mais que o "Ro
 
 - **2026-12-26 (Renatho):** laços sim (rascunho com teste de corte); voz por IA na primeira versão, com balão; Liga com 5 paradas e 2 rivais; breed 1+1 na demo com primeira ninhada na hora; regras novas dos rivais medindo antes; inglês sim; Pixellab para arte. Pixellab conectado, conta de teste com 40 gerações.
 - **2026-12-27 (Renatho):** música do duelo = versão A (v2); falas do Tonho geradas no ElevenLabs, **plano gratuito**: enquanto estiverem no jogo, ele é **gratuito e não comercial** e a página precisa creditar "elevenlabs.io" no título. Para vender (ou publicar na Steam paga), regerar as falas com plano pago ou trocar.
+- **2026-12-27 (Renatho):** **cada rival tem a própria trilha**, que mostra a personalidade dele, como as falas. O duelo do Tonho é o padrão de qualidade. Etapa B aberta: especificação antes de implementar.
 - Meta nova: a Estreia passa a ser medida com o jogador **simples** (90% na primeira noite, com revanche).
 
 ## Decisões em aberto (do GDD)

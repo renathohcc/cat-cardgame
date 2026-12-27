@@ -76,11 +76,13 @@ def make_scene(hub: HubController, ui: UIState, name: str, seed: int) -> None:
         hub.col.sort = "nome"
         ui.mouse = LH.trick_rect(2).center
     elif name == "tutorial_adocao":
+        hub.tutorial_enabled = True
         hub.tutorial.begin(hub.save, False)
         create_adoption(hub.content, hub.save, Random(seed), "vitoria", 3)
         hub.open_pending_adoption()
         hub.adopt.revealed.update(c.id for c in hub.adopt.cats())
     elif name == "tutorial_breed":
+        hub.tutorial_enabled = True
         hub.tutorial.begin(hub.save, False)
         _won(hub)
         hub.enter_pen()
@@ -89,6 +91,7 @@ def make_scene(hub: HubController, ui: UIState, name: str, seed: int) -> None:
         hub.enter_pen()
         hub.col.complete()
         hub.col.toast = None
+        hub.tutorial_enabled = True
         hub.start_run("estreia", tutorial=name != "mapa_estreia")
         if name == "tutorial_duelo":
             hub.rc.choose(hub.rc.available_ids()[0])

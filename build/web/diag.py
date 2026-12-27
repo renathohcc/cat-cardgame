@@ -33,6 +33,24 @@ def _loaded(be, args, snd, ms):
         secs=round(snd.get_length(), 2) if snd else None)
 
 
+_base = [None]
+
+
+def _watch_base(pygame):
+    """Quadro a quadro: que som esta no canal da base (intro -> laco) e se as filas seguem cheias."""
+    if not pygame.mixer.get_init():
+        return
+    chans = [pygame.mixer.Channel(i) for i in range(3)]
+    snd = chans[0].get_sound() if chans[0].get_busy() else None
+    cur = round(snd.get_length(), 2) if snd else None
+    if cur != _base[0]:
+        _base[0] = cur
+        spy = getattr(platform.window, "__an", None)     # so no teste automatizado (relogio de audio)
+        log("base", audio_clock=round(float(spy[0][0].currentTime), 3) if spy else None, secs=cur, busy=[bool(c.get_busy()) for c in chans],
+            queued=[c.get_queue() is not None for c in chans],
+            other=[round(c.get_sound().get_length(), 2) if c.get_sound() else None for c in chans[1:]])
+
+
 async def _watch():
     """Intervalo entre quadros (travamentos) e estado dos canais a cada ~1 s."""
     import pygame
@@ -44,6 +62,7 @@ async def _watch():
         if now - last > 0.1:
             log("stall", ms=round((now - last) * 1000))
         last = now
+        _watch_base(pygame)
         if now - sample < 1.0:
             continue
         sample = now
@@ -72,6 +91,7 @@ def install():
     be = audio.PygameBackend
     _wrap(be, "load_sound", _loaded)
     _wrap(be, "layers_start", lambda s, a, r, ms: log("layers_start", ok=r, ms=ms))
+    _wrap(be, "layers_keep", lambda s, a, r, ms: None if r else log("layers_keep_fallback"))
     _wrap(be, "layers_stop", lambda s, a, r, ms: log("layers_stop"))
     _wrap(be, "play_voice", lambda s, a, r, ms: log("voice", ms=ms, vol=a[1], secs=round(a[0].get_length(), 2),
                                                     busy=s._pg.mixer.Channel(3).get_busy()))
@@ -87,6 +107,33 @@ def force_low_hp():
     duel.shown.me.leader_hp = 3
 
 
+async def _play_night():
+    """Joga sozinho os duelos 1 e 2 da Primeira Noite (rival com 1 de vida) ate a final."""
+    from random import Random
+
+    from core.ai import choose_action
+
+    hub, rng = _hub[0], Random(1)
+    log("night_auto", step="inicio")
+    while hub.mode == "noite":
+        await asyncio.sleep(0.4)
+        night = hub.night
+        if night.scene == "trick":
+            await asyncio.sleep(5.0)            # como um jogador lendo (a final carrega aqui)
+            night.click(("night_trick", 0))
+        elif night.scene == "duel":
+            c = night.duel
+            if c.nd.index == 2:
+                break
+            if night.finished_duel is not None:
+                night.click(("night_next",))
+            elif c.can_act():
+                c.duel.sides["enemy"].leader_hp = 1
+                acts = c.allowed() or [choose_action(c.duel, "player", rng)]
+                c._do(acts[0])
+    log("night_auto", step="final")
+
+
 async def commands():
     """Comandos vindos da pagina: window.diagCmd = "lowhp" | "pitch"."""
     from ui import audio
@@ -94,11 +141,13 @@ async def commands():
     while True:
         await asyncio.sleep(0.2)
         cmd = str(getattr(platform.window, "diagCmd", "") or "")
-        if cmd not in ("lowhp", "pitch", "vozes"):
+        if cmd not in ("lowhp", "pitch", "vozes", "noite"):
             continue
         platform.window.diagCmd = ""
         try:
-            if cmd == "vozes":          # decodifica todas as falas do stage.json
+            if cmd == "noite":
+                asyncio.ensure_future(_play_night())
+            elif cmd == "vozes":          # decodifica todas as falas do stage.json
                 from ui import stage
 
                 mgr, lens = audio.manager(), {}

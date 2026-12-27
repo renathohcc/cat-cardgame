@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "gato_do_jogador": {
+    "raca": "vira-lata",
+    "iv_atk": 2,
+    "iv_hp": 2,
+    "nature": "calmo",
+    "sexo": "m",
+    "nomes_sugeridos": [
+      "Paçoca",
+      "Faísca",
+      "Mingau",
+      "Pipoca",
+      "Chico",
+      "Feijão"
+    ]
+  },
+  "time": [
+    {
+      "id": "noite-1",
+      "raca": "vira-lata",
+      "iv_atk": 2,
+      "iv_hp": 2,
+      "nature": "calmo",
+      "sexo": "f",
+      "nome": "Canela",
+      "mania": null
+    },
+    {
+      "id": "noite-2",
+      "raca": "persa",
+      "iv_atk": 2,
+      "iv_hp": 2,
+      "nature": "calmo",
+      "sexo": "m",
+      "nome": "Algodão",
+      "mania": null
+    },
+    {
+      "id": "noite-3",
+      "raca": "siames",
+      "iv_atk": 2,
+      "iv_hp": 2,
+      "nature": "calmo",
+      "sexo": "f",
+      "nome": "Nina",
+      "mania": "miado-das-tres"
+    },
+    {
+      "id": "noite-4",
+      "raca": "maine-coon",
+      "iv_atk": 2,
+      "iv_hp": 3,
+      "nature": "calmo",
+      "sexo": "m",
+      "nome": "Barão",
+      "mania": null
+    },
+    {
+      "id": "noite-5",
+      "raca": "sphynx",
+      "iv_atk": 2,
+      "iv_hp": 3,
+      "nature": "calmo",
+      "sexo": "f",
+      "nome": "Jujuba",
+      "mania": null
+    },
+    {
+      "id": "noite-6",
+      "raca": "vira-lata",
+      "iv_atk": 2,
+      "iv_hp": 3,
+      "nature": "bravo",
+      "sexo": "m",
+      "nome": "Tapioca",
+      "mania": null
+    },
+    {
+      "id": "noite-7",
+      "raca": "siames",
+      "iv_atk": 2,
+      "iv_hp": 3,
+      "nature": "calmo",
+      "sexo": "f",
+      "nome": "Amora",
+      "mania": null
+    }
+  ],
+  "cartas": [
+    "soneca-no-sol",
+    "farejar-a-despensa",
+    "petisco-surpresa"
+  ],
+  "truques_oferecidos": [
+    "arranhao-certeiro",
+    "lambida-curativa"
+  ],
+  "moedas_por_duelo": 2,
+  "duelos": [
+    {
+      "id": "duelo-1",
+      "rival": "tonho-sem-sorte",
+      "vida_rival": 6,
+      "revanche_bonus": 0,
+      "ordem_jogador": [
+        "gato",
+        "noite-1",
+        "noite-2"
+      ],
+      "ordem_rival": [
+        "vira-lata",
+        "vira-lata"
+      ],
+      "roteiro_rival": [
+        [
+          {
+            "acao": "jogar",
+            "mao": 0,
+            "slot": 0
+          }
+        ],
+        [
+          {
+            "acao": "jogar",
+            "mao": 0,
+            "slot": 3
+          }
+        ]
+      ],
+      "licoes": [
+        {
+          "id": "energia",
+          "exige": {
+            "acao": "jogar",
+            "carta": "gato",
+            "slot": 2
+          },
+          "fala": "Gato gasta energia. Arraste ele aqui!"
+        },
+        {
+          "id": "passar",
+          "exige": {
+            "acao": "passar"
+          },
+          "fala": "Ele vai se ajeitar. Passe!"
+        },
+        {
+          "id": "atacar",
+          "exige": {
+            "acao": "atacar",
+            "slot": 2,
+            "alvo": -1
+          },
+          "fala": "Arraste seu gato até o Tonho!"
+        },
+        {
+          "id": "jogar_gato",
+          "exige": {
+            "acao": "jogar",
+            "carta": "noite-1",
+            "slot": 1
+          },
+          "fala": "Sobrou energia. Chame outro gato!"
+        },
+        {
+          "id": "passar_de_novo",
+          "exige": {
+            "acao": "passar"
+          },
+          "fala": "Passe o turno."
+        },
+        {
+          "id": "vencer",
+          "exige": {
+            "acao": "atacar",
+            "alvo": -1
+          },
+          "fala": "Falta pouco! Ataque o Tonho!"
+        }
+      ]
+    },
+    {
+      "id": "duelo-2",
+      "rival": "tonho-sem-sorte",
+      "vida_rival": 8,
+      "revanche_bonus": 0,
+      "ordem_jogador": [
+        "gato",
+        "noite-3",
+        "truque",
+        "noite-1",
+        "noite-4",
+        "noite-2",
+        "soneca-no-sol",
+        "noite-6",
+        "noite-7",
+        "petisco-surpresa",
+        "noite-5",
+        "farejar-a-despensa"
+      ],
+      "ordem_rival": [
+        "vira-lata",
+        "lambida-curativa",
+        "petisco-surpresa",
+        "vira-lata",
+        "persa",
+        "siames",
+        "vira-lata",
+        "sombra-miuda",
+        "arranhao-certeiro",
+        "vira-lata",
+        "persa",
+        "sphynx"
+      ],
+      "licoes": [
+        {
+          "id": "sentar",
+          "exige": {
+            "acao": "jogar",
+            "carta": "gato",
+            "slot": 2
+          },
+          "fala": "Ponha seu gato bem no meio."
+        },
+        {
+          "id": "passar",
+          "exige": {
+            "acao": "passar"
+          },
+          "fala": "Agora passe o turno."
+        },
+        {
+          "id": "vizinho",
+          "exige": {
+            "acao": "jogar",
+            "carta": "noite-3",
+            "slot": 1
+          },
+          "fala": "Siamês ao lado dá mais força!"
+        },
+        {
+          "id": "bonus",
+          "exige": {
+            "acao": "atacar",
+            "slot": 2
+          },
+          "fala": "Força extra só agora. Ataque!"
+        },
+        {
+          "id": "passar_de_novo",
+          "exige": {
+            "acao": "passar"
+          },
+          "fala": "Passe o turno de novo."
+        },
+        {
+          "id": "truque",
+          "exige": {
+            "acao": "jogar",
+            "carta": "truque"
+          },
+          "fala": "Hora do truque! Use a carta."
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "rival": "irmaos-pimenta",
+      "vida_rival": 10,
+      "revanche_bonus": 5,
+      "licoes": []
+    }
+  ],
+  "falas": {
+    "cena_1": "um dois três quatro cinco seis sete oito nove",
+    "cena_3": "Escolha um truque. Ele nem liga.",
+    "cena_6": "Arraste a taça para o gramado."
+  }
+}

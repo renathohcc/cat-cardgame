@@ -9,12 +9,14 @@ STAGES = ("estreia", "liga")
 
 
 # ------------------------------------------------------------------ escolha do torneio
-def stage_card(i: int) -> pygame.Rect:
+def stage_card(i: int, n: int = 2) -> pygame.Rect:
+    if n == 1:
+        return pygame.Rect(W // 2 - 204, 116, 408, 320)
     return pygame.Rect(W // 2 - 420 + i * 432, 116, 408, 320)
 
 
-def stage_button(i: int) -> pygame.Rect:
-    c = stage_card(i)
+def stage_button(i: int, n: int = 2) -> pygame.Rect:
+    c = stage_card(i, n)
     return pygame.Rect(c.x + 24, c.bottom - 68, c.w - 48, 48)
 
 
@@ -88,10 +90,10 @@ def tutorial_hit(pos: tuple[int, int], context: str) -> tuple | None:
     return ("tut_box",) if tutorial_rect(context).collidepoint(pos) else None
 
 
-def hit_test(pos: tuple[int, int], mode: str) -> tuple | None:
+def hit_test(pos: tuple[int, int], mode: str, stages: tuple[str, ...] = STAGES) -> tuple | None:
     if mode == "torneio":
-        for i, stage in enumerate(STAGES):
-            if stage_button(i).collidepoint(pos):
+        for i, stage in enumerate(stages):
+            if stage_button(i, len(stages)).collidepoint(pos):
                 return ("stage", stage)
         return ("stage_back",) if stage_back().collidepoint(pos) else None
     if buy_button().collidepoint(pos):

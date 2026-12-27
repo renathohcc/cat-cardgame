@@ -475,7 +475,8 @@ def draw_summary(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
 
 def draw_result(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
     col = C["good"] if hub.result_win else C["bad"]
-    Wd.title(surf, "RUN ENCERRADA", W // 2, 28 if hub.summary else 40, col, 3, "center")
+    heading = "PRIMEIRA NOITE" if "Primeira Noite" in hub.result_text else "RUN ENCERRADA"
+    Wd.title(surf, heading, W // 2, 28 if hub.summary else 40, col, 3, "center")
     if hub.summary is not None:
         if hub.short_run:
             font.draw(surf, SHORT_RUN_TEXT, W // 2, 74, C["warn"], 1, "center")
@@ -501,6 +502,11 @@ def draw_result(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
 # ------------------------------------------------------------------ quadro completo
 def draw_hub_frame(surf: pygame.Surface, hub: HubController, ui: UIState) -> None:
     """Quadro 960x540 nativo de qualquer tela do hub (ou da run, que e delegada)."""
+    if hub.mode == "noite" and hub.night is not None:
+        from ui.render_night import draw_night
+        draw_night(surf, hub.night, ui)
+        Wd.toast(surf, hub.toast)
+        return
     if hub.mode == "run" and hub.rc is not None:
         draw_run_frame(surf, hub.rc, ui)
         render_progress.draw_tutorial(surf, hub, ui)

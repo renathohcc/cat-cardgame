@@ -1,5 +1,5 @@
-"""UI da progressao (E1.9): comprar HP, tutorial (ENTENDI, PULAR, estado no save), VER PROGRESSO e
-truque trancado. Headless; clica nos retangulos como o jogador e confere o estado pelo `core`."""
+"""UI da progressao (E1.9): comprar HP, aviso de marcos, truque trancado e a caixa do tutorial antigo
+(a Primeira Noite o tirou do jogo; o desenho continua no codigo). Headless; clica nos retangulos como o jogador e confere o estado pelo `core`."""
 from __future__ import annotations
 
 from random import Random
@@ -7,6 +7,7 @@ from random import Random
 import pytest
 
 from core import read_save
+from noite_helpers import sair_da_noite
 from ui_eco_helpers import SEED, draw_texts, game_content, has_text, new_hub  # SDL antes do pygame
 import pygame
 
@@ -28,51 +29,13 @@ def clicar(h, rect) -> None:
 def novo_jogo(tmp_path):
     h = new_hub(tmp_path / "save.json")
     h.click(("menu", "new_game"))
+    sair_da_noite(h)
     assert h.mode == "cercado"
     return h
 
 
 def salvo(tmp_path, h):
     return read_save(tmp_path / "save.json", h.content)
-
-
-def iniciar_estreia(h) -> None:
-    h.click(("pen_btn", "start"))
-    assert h.mode == "torneio"
-    clicar(h, LPr.stage_button(0))
-    assert h.mode == "run" and h.rc.run.stage == "estreia"
-
-
-def abandonar(h) -> None:
-    h.key_escape()
-    h.click(("quit_yes",))
-    for _ in range(5):
-        if h.mode == "resultado":
-            h.click(("result_back",))
-    assert h.mode == "cercado"
-
-
-def vencer_estreia(h) -> None:
-    """Forca as vitorias direto na run (so o fluxo interessa) e deixa a UI perceber o fim."""
-    run = h.rc.run
-    while run.status != "finished":
-        if run.status == "map":
-            nos = run.available_nodes()
-            run.choose_node(next((n for n in nos if n["tipo"] != "descanso"), nos[0])["id"])
-        elif run.status == "duel":
-            d = run.start_duel(Random(1))
-            d.winner = "player"
-            run.finish_duel(d)
-        else:
-            run.pick_draft(0)
-    h.click(None)
-    for _ in range(40):
-        if h.mode in ("resultado", "cercado"):
-            return
-        if h.mode == "adocao":
-            h.click(("reveal_all",))
-            h.click(("adopt", h.adopt.visible_ids()[0]))
-    raise AssertionError(f"preso em {h.mode}")
 
 
 # ------------------------------------------------------------ melhoria de HP
@@ -103,64 +66,34 @@ def test_comprar_hp_sem_moedas_nao_muda_nada_e_avisa(tmp_path):
 
 def test_comprar_hp_antes_da_estreia_e_recusado(tmp_path):
     h = novo_jogo(tmp_path)
+    h.save.progress["estreia_vencida"] = False    # inalcancavel pela UI hoje; a regra do core segue
     h.save.coins = 50
     h.click(("pen_btn", "progresso"))
     clicar(h, LPr.buy_button())
     assert (h.save.coins, h.save.progress["hp_level"]) == (50, 0)
 
 
-# ------------------------------------------------------------ tutorial
-def test_entendi_marca_a_frase_e_ela_nao_volta_na_mesma_run(tmp_path):
+# ------------------------------------------------------------ tutorial antigo
+def test_o_tutorial_antigo_nao_aparece_mais(tmp_path):
     h = novo_jogo(tmp_path)
-    iniciar_estreia(h)
-    assert h.rc.run.tutorial and h.tutorial.current(h) == "mapa"
-    clicar(h, LPr.tutorial_buttons("map")["tut_ok"])
-    assert h.tutorial.current(h) is None
-    assert "mapa" in h.save.settings["tutorial"]["seen"] and not h.save.settings["tutorial"]["skipped"]
-
-
-def test_o_tutorial_vai_para_o_save_e_repete_ate_vencer_a_estreia(tmp_path):
-    h = novo_jogo(tmp_path)
-    iniciar_estreia(h)
-    clicar(h, LPr.tutorial_buttons("map")["tut_ok"])
-    abandonar(h)
-    assert salvo(tmp_path, h).settings["tutorial"]["skipped"] is False
-    iniciar_estreia(h)
-    assert h.rc.run.tutorial and h.tutorial.current(h) == "mapa"
-
-
-def test_pular_tutorial_vale_para_as_proximas_estreias_e_fica_no_save(tmp_path):
-    h = novo_jogo(tmp_path)
-    iniciar_estreia(h)
-    clicar(h, LPr.tutorial_buttons("map")["tut_skip"])
-    assert h.tutorial.current(h) is None
-    abandonar(h)
-    assert salvo(tmp_path, h).settings["tutorial"]["skipped"] is True
-    reaberto = new_hub(tmp_path / "save.json", SEED)
-    reaberto.click(("menu", "continue"))
-    iniciar_estreia(reaberto)
-    assert not reaberto.rc.run.tutorial and reaberto.tutorial.current(reaberto) is None
-
-
-def test_depois_de_vencer_a_estreia_nao_ha_mais_tutorial(tmp_path):
-    h = novo_jogo(tmp_path)
-    iniciar_estreia(h)
-    vencer_estreia(h)
-    assert h.save.progress["estreia_vencida"]
-    while h.notices:
-        clicar(h, LPr.notice_buttons()["notice_ok"])
-    if h.mode == "resultado":
-        h.click(("result_back",))
-    iniciar_estreia(h)
-    assert not h.rc.run.tutorial and h.tutorial.current(h) is None
+    assert h.tutorial_key() is None
+    for botao in ("colecao", "start"):
+        h.enter_pen()
+        h.click(("pen_btn", botao))
+        assert h.tutorial_key() is None
 
 
 # ------------------------------------------------------------ aviso de marcos
 @pytest.mark.parametrize("botao,destino", [("notice_all", "progresso"), ("notice_ok", None)])
 def test_aviso_de_marcos_leva_ao_progresso_ou_so_fecha(tmp_path, botao, destino):
-    h = novo_jogo(tmp_path)
-    iniciar_estreia(h)
-    vencer_estreia(h)
+    h = new_hub(tmp_path / "save.json")
+    h.click(("menu", "new_game"))
+    h.skip_night()                                  # mesmos premios de vencer a noite
+    for _ in range(5):
+        if h.mode == "adocao":
+            h.click(("reveal_all",))
+            h.click(("adopt", h.adopt.visible_ids()[0]))
+    assert h.mode in ("resultado", "cercado")
     assert "vencer-estreia" in h.notices and h.notice_open()
     antes = h.mode
     clicar(h, LPr.notice_buttons()[botao])

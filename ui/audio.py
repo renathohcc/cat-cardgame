@@ -149,22 +149,58 @@ class PygameBackend:
         mx.set_reserved(RESERVED_CHANNELS)
         return mx.Channel(i)
 
-    def layers_start(self, sounds: list, volumes: list[float]) -> bool:
-        """Toca as camadas em laco, cada uma num canal, disparadas juntas (sincronizadas)."""
+    def layers_start(self, sounds: list, volumes: list[float], intro: Any = None) -> bool:
+        """Toca as camadas em laco, cada uma num canal, disparadas juntas (sincronizadas).
+
+        Com `intro`: ela toca uma vez no canal da base e os outros dois tocam um silencio do mesmo
+        tamanho; cada canal tem a sua camada na fila (`Channel.queue`, emenda sem silencio) e
+        `layers_keep` repoe a fila a cada quadro, o que faz o laco."""
         if not self.available or any(s is None for s in sounds):
             return False
         try:
             channels = [self._channel(i) for i in range(len(sounds))]
             for ch, vol in zip(channels, volumes):
-                ch.stop()
+                self._halt(ch)
                 ch.set_volume(_clamp(vol))
-            for ch, snd in zip(channels, sounds):
-                ch.play(snd, loops=-1)
+            if intro is None:
+                for ch, snd in zip(channels, sounds):
+                    ch.play(snd, loops=-1)
+            else:
+                pad = self._pg.mixer.Sound(buffer=bytes(len(intro.get_raw())))
+                for i, (ch, snd) in enumerate(zip(channels, sounds)):
+                    ch.play(intro if i == 0 else pad)
+                    ch.queue(snd)
             for ch, vol in zip(channels, volumes):    # play() repoe o volume do canal
                 ch.set_volume(_clamp(vol))
             return True
         except Exception:  # noqa: BLE001
             return False
+
+    @staticmethod
+    def _halt(channel: Any) -> None:
+        """`stop()` num canal com fila comeca o som da fila: para duas vezes."""
+        channel.stop()
+        channel.stop()
+
+    def layers_keep(self, sounds: list) -> bool:
+        """Laco das camadas depois de uma introducao: repoe a fila. Se o jogo ficou parado e a
+        fila secou, religa as tres juntas em laco e devolve False (nao precisa mais chamar)."""
+        try:
+            channels = [self._pg.mixer.Channel(i) for i in range(len(sounds))]
+            if not all(ch.get_busy() for ch in channels):
+                for ch in channels:
+                    self._halt(ch)
+                for ch, snd in zip(channels, sounds):
+                    volume = ch.get_volume()
+                    ch.play(snd, loops=-1)
+                    ch.set_volume(volume)
+                return False
+            for ch, snd in zip(channels, sounds):
+                if ch.get_queue() is None:
+                    ch.queue(snd)
+        except Exception:  # noqa: BLE001
+            return False
+        return True
 
     def layers_set_volume(self, volumes: list[float]) -> None:
         try:
@@ -176,7 +212,7 @@ class PygameBackend:
     def layers_stop(self) -> None:
         try:
             for i in range(VOICE_CHANNEL):
-                self._pg.mixer.Channel(i).stop()
+                self._halt(self._pg.mixer.Channel(i))
         except Exception:  # noqa: BLE001
             pass
 
@@ -302,6 +338,9 @@ class AudioManager:
         self.voice_requests: list[str] = []
         self.duck = 1.0                             # musica abaixada enquanto o rival fala
         self.layers_on = False
+        self._layer_files: list[str] = []
+        self._layer_queue: list | None = None      # camadas em fila depois de uma introducao
+        self._layer_token: Any = None              # duelo que ligou as camadas
         self._layer_targets: list[float] = []
         self._layer_gains: list[float] = []
         self._pitched: dict[tuple[str, int], Any] = {}
@@ -461,23 +500,28 @@ class AudioManager:
         return self.backend.length(snd) if snd is not None else 0.0
 
     # -------------------------------------------------------------- camadas
-    def preload_step(self) -> bool:
+    def preload_step(self, enemy_id: str | None = None) -> bool:
         """Carrega UMA camada ainda nao carregada (chamar fora do duelo, um passo por quadro):
         decodificar as tres na entrada do duelo trava o navegador. False = nada a fazer."""
         if not self.backend.available or not hasattr(self.backend, "layers_start"):
             return False
-        for rel in (stage.music_cfg().get("camadas") or {}).values():
+        for rel in stage.layer_files(enemy_id):
             if rel not in self._cache:
                 self._sound(rel)
                 return True
         return False
 
-    def play_layers(self, context: str, layers: list[tuple[str, float]]) -> bool:
+    def play_layers(self, context: str, layers: list[tuple[str, float]], intro: str = "",
+                    token: Any = None) -> bool:
         """Musica em camadas sincronizadas: [(arquivo, ganho)]. Chamar a cada quadro com os
-        ganhos atuais. False = indisponivel (use a faixa do contexto)."""
+        ganhos atuais. False = indisponivel (use a faixa do contexto). `intro` toca uma vez antes
+        do laco, de novo a cada `token` (duelo) diferente."""
         if not layers or not self.backend.available or not hasattr(self.backend, "layers_start"):
             return False
         targets = [g for _, g in layers]
+        if self.layers_on and (self._layer_files != [rel for rel, _ in layers]
+                               or intro and token is not self._layer_token):
+            self.stop_layers()                  # outro rival, ou novo duelo com introducao
         if not self.layers_on:
             sounds = [self._sound(rel) for rel, _ in layers]
             if any(s is None for s in sounds):
@@ -486,9 +530,14 @@ class AudioManager:
             self._fade_out_until = None
             self._layer_gains = list(targets)
             start = [0.0 if self.muted else self.music_volume * g * self.duck for g in targets]
-            if not self.backend.layers_start(sounds, start):
+            opening = self._sound(intro) if intro else None
+            extra = {} if opening is None else {"intro": opening}
+            if not self.backend.layers_start(sounds, start, **extra):
                 return False
+            self._layer_queue = sounds if opening is not None else None
+            self._layer_token = token
             self.layers_on = True
+            self._layer_files = [rel for rel, _ in layers]
             self.playing = None
             self.track = "camadas"
         self.context = context
@@ -502,6 +551,7 @@ class AudioManager:
     def stop_layers(self) -> None:
         if self.layers_on:
             self.layers_on = False
+            self._layer_queue = self._layer_token = None
             self.backend.layers_stop()
             self.track = None
 
@@ -557,6 +607,8 @@ class AudioManager:
             self._layer_gains = [min(t, g + step) if t > g else max(t, g - step)
                                  for g, t in zip(self._layer_gains, self._layer_targets)]
             self._apply_layers()
+            if self._layer_queue is not None and not self.backend.layers_keep(self._layer_queue):
+                self._layer_queue = None
             return
         if self._fade_out_until is None:
             return
@@ -635,18 +687,20 @@ def scene_music(context: str, duel: Any = None) -> None:
         mgr.cut_music()
         return
     mgr.set_duck(stage.duck() if duel.balloon is not None else 1.0)
-    if context == "duelo":
+    own = stage.rival_layers(duel.enemy_id) is not None
+    if context == "duelo" or own or duel.night:
         sh = duel.shown
         layers = stage.music_layers(max(sh.me.turns_taken, sh.opponent.turns_taken),
                                     [(sh.me.leader_hp, sh.me.leader_hp_max),
-                                     (sh.opponent.leader_hp, sh.opponent.leader_hp_max)])
-        if mgr.play_layers(context, layers):
+                                     (sh.opponent.leader_hp, sh.opponent.leader_hp_max)],
+                                    duel.enemy_id)
+        if mgr.play_layers(context, layers, stage.rival_intro(duel.enemy_id), duel):
             return
     mgr.set_context(context)
 
 
 # ------------------------------------------------------------------ hover
-NO_HOVER = {"pen_floor", "pen_obj", "pen_cat", "row", "slot", "hand", "leader", "none", "scroll"}
+NO_HOVER = {"pen_floor", "pen_obj", "pen_cat", "row", "slot", "hand", "leader", "none", "scroll", "night_lawn"}
 
 
 class HoverSound:

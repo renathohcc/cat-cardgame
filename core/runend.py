@@ -111,12 +111,25 @@ def close_run(content: Content, save: SaveData, run: Run) -> RunSettlement:
         raise IllegalAction("close_run: a run ainda nao terminou")
     if run.settled:
         raise IllegalAction("close_run: run ja contabilizada")
+    return settle(content, save, run, run_earnings(content, run, _first_win(save, run)))
+
+
+def _first_win(save: SaveData, run: Run) -> bool:
+    """Esta run e a primeira vitoria na liga 1 (paga o bonus)."""
+    return (run.result == "vitoria" and run.stage != ESTREIA and _league(run) == 1
+            and not save.first_league_win_claimed)
+
+
+def settle(content: Content, save: SaveData, run: Run,
+           earnings: list[tuple[str, int]]) -> RunSettlement:
+    """Credita `earnings` e aplica os efeitos de fim de run (usado por `close_run` e
+    pela Primeira Noite, que paga outro valor)."""
     league = _league(run)
     won = run.result == "vitoria"
     league_won = won and run.stage != ESTREIA
-    first = league_won and league == 1 and not save.first_league_win_claimed
+    first = _first_win(save, run)
     out = RunSettlement(prestige_before=save.prestige, stage=run.stage)
-    out.earnings = run_earnings(content, run, first)
+    out.earnings = list(earnings)
     out.coins = sum(v for _, v in out.earnings)
     out.counted = run.nodes_cleared >= _min_nodes(content)
     out.first_league_win, out.league_cleared = first, league_won

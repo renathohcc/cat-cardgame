@@ -12,6 +12,7 @@ from random import Random
 from typing import Any, Callable
 
 PATH = Path(__file__).resolve().parent.parent / "data" / "stage.json"
+AUDIO_DIR = PATH.parent.parent / "assets" / "audio"
 LEVELS = ("leve", "medio", "forte", "final")
 ALWAYS = ("entrada", "vitoria", "derrota")     # fora do limite de vozes por turno
 QUEUED = ("vitoria", "derrota")                # esperam o balao atual terminar
@@ -77,11 +78,38 @@ def music_cfg() -> dict:
     return current().get("musica", {})
 
 
-def music_layers(turn: int, leaders: list[tuple[int, int]]) -> list[tuple[str, float]]:
+def rival_layers(enemy_id: str | None) -> dict[str, str] | None:
+    """Camadas proprias do rival (`rivais.<id>.musica.camadas`), so com os tres arquivos
+    presentes; senao None (vale a musica global)."""
+    files = ((rival_cfg(enemy_id) or {}).get("musica") or {}).get("camadas") or {}
+    if not {"base", "percussao", "tensao"} <= set(files):
+        return None
+    if not all((AUDIO_DIR / files[k]).is_file() for k in ("base", "percussao", "tensao")):
+        return None
+    return files
+
+
+def rival_intro(enemy_id: str | None) -> str:
+    """Introducao da trilha (`rivais.<id>.musica.intro`), so junto das camadas proprias e com o
+    arquivo presente; senao ""."""
+    if rival_layers(enemy_id) is None:
+        return ""
+    rel = rival_cfg(enemy_id)["musica"].get("intro") or ""
+    return rel if rel and (AUDIO_DIR / rel).is_file() else ""
+
+
+def layer_files(enemy_id: str | None = None) -> list[str]:
+    files = list((rival_layers(enemy_id) or music_cfg().get("camadas") or {}).values())
+    intro = rival_intro(enemy_id)
+    return files + [intro] if intro else files
+
+
+def music_layers(turn: int, leaders: list[tuple[int, int]],
+                 enemy_id: str | None = None) -> list[tuple[str, float]]:
     """[(arquivo, ganho)] das camadas: base sempre, percussao a partir do turno configurado,
     tensao com algum Lider em perigo. Vazio se nao ha camadas no stage.json."""
     cfg = music_cfg()
-    files = cfg.get("camadas") or {}
+    files = rival_layers(enemy_id) or cfg.get("camadas") or {}
     if not {"base", "percussao", "tensao"} <= set(files):
         return []
     drums = turn >= cfg.get("percussao_a_partir_do_turno", 3)
@@ -101,6 +129,17 @@ class Balloon:
     expression: str
     audio: str
     left: float
+    parts: tuple = ()          # [{"voz", "texto"}] quando a fala tem duas vozes
+
+
+def night_line(enemy_id: str | None, moment: str, seconds: float = 4.0) -> Balloon | None:
+    """Fala da Primeira Noite (`rivais.<id>.falas_noite`), ou None."""
+    spec = (rival_cfg(enemy_id) or {}).get("falas_noite", {}).get(moment)
+    if not spec or not spec.get("linhas"):
+        return None
+    line = spec["linhas"][0]
+    return Balloon(moment, line["texto"], spec.get("expressao", "normal"), line.get("audio", ""), seconds,
+                   tuple(line.get("partes", ())))
 
 
 class VoiceDirector:
@@ -144,7 +183,7 @@ class VoiceDirector:
         if limited:
             self.turn_voices += 1
         got = Balloon(moment, line["texto"], spec.get("expressao", "normal"), line.get("audio", ""),
-                      self._time_for(line.get("audio", "")))
+                      self._time_for(line.get("audio", "")), tuple(line.get("partes", ())))
         if moment in QUEUED and self.balloon is not None:
             self.queued = got
             return None

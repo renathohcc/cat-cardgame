@@ -37,8 +37,8 @@ class Shell:
     def paused(self) -> bool:
         return self.overlay.open
 
-    def open_pause(self, *, run: bool = False, menu: bool = False) -> None:
-        self.overlay.open_pause(run=run, menu=menu)
+    def open_pause(self, *, run: bool = False, menu: bool = False, skip: bool = False) -> None:
+        self.overlay.open_pause(run=run, menu=menu, skip=skip)
 
     def open_options(self) -> None:
         self.overlay.open_options()

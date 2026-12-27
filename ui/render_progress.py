@@ -23,8 +23,9 @@ def draw_stages(surf: pygame.Surface, hub, ui: UIState) -> None:
                         else f"Vença para liberar: {PV.ESTREIA_UNLOCK}."],
             "liga": [PV.stage_summary(hub.content, "liga"),
                      "Vencer conta para o Prestígio."]}
-    for i, stage in enumerate(LPr.STAGES):
-        card = LPr.stage_card(i)
+    choices = hub.stage_choices()
+    for i, stage in enumerate(choices):
+        card = LPr.stage_card(i, len(choices))
         ok = stage in open_
         edge = C["good"] if ok else C["panel_edge"]
         panel(surf, card, edge)
@@ -41,7 +42,7 @@ def draw_stages(surf: pygame.Surface, hub, ui: UIState) -> None:
                               15, "center") + 4
         if not ok:
             font.draw(surf, PV.LIGA_LOCKED, card.centerx, card.bottom - 90, C["warn"], 1, "center")
-        button(surf, LPr.stage_button(i), "JOGAR" if ok else "BLOQUEADA", ui.mouse, enabled=ok, scale=2)
+        button(surf, LPr.stage_button(i, len(choices)), "JOGAR" if ok else "BLOQUEADA", ui.mouse, enabled=ok, scale=2)
     button(surf, LPr.stage_back(), "VOLTAR (ESC)", ui.mouse, base=C["card"])
     Wd.toast(surf, hub.toast)
 
@@ -128,7 +129,7 @@ def tutorial_context(hub) -> str | None:
 
 
 def draw_tutorial(surf: pygame.Surface, hub, ui: UIState) -> None:
-    key = hub.tutorial.current(hub)
+    key = hub.tutorial_key()
     ctx = tutorial_context(hub)
     if key is None or ctx is None:
         return

@@ -5,7 +5,10 @@ So chama a API publica do core (`new_game`, `read_save`, `write_save`) e delega 
 retomar run (sair do jogo no meio da run = `shutdown`: run abandonada, derrota, com o que ja
 foi vencido gravado no save).
 
-Modos: "menu" | "cercado" (hub: Criatorio animado) | "colecao" | "criatorio" (breed) | "run" |
+Primeira Noite: com `night_available`, NOVO JOGO e CONTINUAR vao direto para o modo "noite"
+(`NightController`), sem mapa nem quintal; a Estreia e o tutorial antigos nao aparecem.
+
+Modos: "noite" | "menu" | "cercado" (hub: Criatorio animado) | "colecao" | "criatorio" (breed) | "run" |
 "novidades" | "adocao" | "resultado" | "torneio" | "progresso". Tudo que termina (adocao, resultado, colecao) volta ao cercado.
 Elementos do menu: ("menu", "continue"|"new_game"|"quit") ("confirm_yes",) ("confirm_no",)
 Resultado: ("result_back",)
@@ -24,7 +27,7 @@ from dataclasses import dataclass
 
 from core import (RunSettlement, SaveData, advance_after_run, close_run, create_adoption, has_pending_adoption,
                   kittens_in_basket, new_game, player_deck_size, player_tricks,
-                  available_stages, breed_unlocked, buy_hp_upgrade,
+                  available_stages, breed_unlocked, buy_hp_upgrade, night_available,
                   prestige_level, read_save, update_prestige, write_save)
 from core import Content, breed_cfg
 from core.progression import BREED_LOCKED_REASON
@@ -36,6 +39,7 @@ from ui.adoption_controller import AdoptionController
 from ui.breed_controller import BreedController, NewsController
 from ui.collection_controller import CollectionController
 from ui.controller import Toast
+from ui.night_controller import NightController
 from ui import layout_pen as LP, layout_shop as LS, pen_world
 from ui.render_lock import UnlockFx, update_fx
 from ui.shop_controller import ShopController
@@ -104,6 +108,8 @@ class HubController:
         self.seal: list | None = None             # [nivel, idade] do selo de Prestigio
         self.hud_flash = 0.0                      # realce das vagas depois de comprar uma area
         self.tutorial = Tutorial(content)
+        self.tutorial_enabled = content.night is None    # a Primeira Noite substitui o tutorial antigo
+        self.night: NightController | None = None
         self.notices: list[str] = []              # marcos recem-alcancados ainda nao vistos
         self.stage_from = "cercado"               # para onde o TORNEIO volta
         self.reload()
@@ -175,6 +181,68 @@ class HubController:
         self.toast = Toast(text, kind, ttl)
         if kind == "error":
             audio.sfx("ui_denied")
+
+    # ------------------------------------------------------------ Primeira Noite
+    def enter_night(self) -> None:
+        self.col = CollectionController(self.content, self.save, self.persist)
+        self.ficha = None
+        if self.prestige_seen is None:
+            self.prestige_seen = prestige_level(self.content, self.save)
+        self.night = NightController(self.content, self.save, self._persist_night,
+                                     self.seed + self.runs_started, ai_delay=self.ai_delay)
+        self.mode = "noite"
+
+    def _persist_night(self) -> None:
+        err = self.persist()
+        if err:
+            self.say(f"Não consegui salvar: {err}")
+
+    def skip_night(self) -> None:
+        """Pausa > PULAR."""
+        if self.mode == "noite" and self.night is not None:
+            self.night.skip()
+            self._check_night()
+
+    def _check_night(self) -> None:
+        """Noite encerrada: segue como depois de vencer a Estreia (novidades, adocao, resumo)."""
+        night = self.night
+        if self.mode != "noite" or night is None or not night.done:
+            return
+        got, self.night = night.result, None
+        self.col = CollectionController(self.content, self.save, self.persist)
+        self.short_run = False
+        text = "Você pulou a Primeira Noite." if night.skipped else "Você venceu a Primeira Noite!"
+        self.result_win, self.result_text, self.result_detail = True, text, []
+        self.summary, aftermath = None, None
+        if got is not None and got.settlement is not None:
+            aftermath = got.aftermath
+            self.summary = RunSummary(got.settlement, True, len(self.content.night["duelos"]))
+            settled = got.settlement.milestones
+            self.notices = list(settled) + [m for m in aftermath.milestones if m not in settled]
+        else:                                        # retomada na festa: premios ja no save
+            self.notices = [m for m in ("vencer-estreia",) if m in self.save.progress.get("milestones", [])]
+        self.summary_pending = self.summary is not None
+        self._check_prestige()
+        self.end_jingle = True
+        if aftermath is not None and (aftermath.born or aftermath.grown):
+            self.news = NewsController(self.content, self.save, aftermath)
+            self.mode = "novidades"
+            return
+        if self.open_pending_adoption():
+            return
+        if self.summary is not None:
+            self.mode = "resultado"
+        else:
+            self.enter_pen()
+
+    def tutorial_key(self) -> str | None:
+        return self.tutorial.current(self) if self.tutorial_enabled else None
+
+    def stage_choices(self) -> tuple[str, ...]:
+        """Torneios na tela: depois da noite a Estreia antiga nao aparece mais."""
+        if not self.tutorial_enabled and "liga" in available_stages(self.content, self.save.progress):
+            return ("liga",)
+        return LPr.STAGES
 
     # ------------------------------------------------------------ cercado
     def pen_max(self) -> int:
@@ -303,12 +371,16 @@ class HubController:
         m = self.mode
         if self.notice_open():
             return LPr.notice_hit(pos)
+        if m == "noite":
+            return self.night.hit(pos) if self.night else None
         ctx = tutorial_context(self)
-        if ctx and self.tutorial.current(self):
+        if ctx and self.tutorial_key():
             elem = LPr.tutorial_hit(pos, ctx)
             if elem:
                 return elem
-        if m in ("torneio", "progresso"):
+        if m == "torneio":
+            return LPr.hit_test(pos, m, self.stage_choices())
+        if m == "progresso":
             return LPr.hit_test(pos, m)
         if m == "run":
             return self.rc.hit(pos) if self.rc else None
@@ -479,6 +551,8 @@ class HubController:
     def audio_context(self) -> str:
         """Contexto de musica (chave de data/audio.json) da tela atual."""
         m = self.mode
+        if m == "noite" and self.night:
+            return {"duel": "duelo", "party": "fim_vitoria"}.get(self.night.scene, "menu")
         if m == "run" and self.rc:
             return self.rc.audio_context()
         if self.end_jingle and m in ("novidades", "adocao", "resultado"):
@@ -490,7 +564,11 @@ class HubController:
                 "resultado": "fim_vitoria" if self.result_win else "fim_derrota",
                 "torneio": "colecao", "progresso": "colecao"}.get(m, "menu")
 
-    def click(self, elem: tuple | None) -> None:
+    def click(self, elem: tuple | None, pos: tuple[int, int] | None = None) -> None:
+        if self.mode == "noite" and self.night is not None:
+            self.night.click(elem, pos)
+            self._check_night()
+            return
         if self.notice_open():
             self._click_notice(elem)
             return
@@ -625,7 +703,9 @@ class HubController:
         if not elem or elem[0] != "menu":
             return
         item = elem[1]
-        if item == "continue" and self.can_continue:
+        if item == "continue" and self.can_continue and night_available(self.content, self.save):
+            self.enter_night()
+        elif item == "continue" and self.can_continue:
             self.col = CollectionController(self.content, self.save, self.persist)
             self.enter_pen()
             self.warn_trimmed_deck()
@@ -709,11 +789,16 @@ class HubController:
         bak_err = self.backup_save()
         self.adopt_save(new_game(self.content, Random(self.seed)))
         err = self.persist()
-        self.enter_pen()
-        if err:
-            self.col.say(f"Não consegui salvar: {err}")
-        elif bak_err:
-            self.col.say(f"Aviso: backup do save antigo falhou: {bak_err}")
+        if night_available(self.content, self.save):
+            self.enter_night()
+        else:
+            self.enter_pen()
+        warn = (f"Não consegui salvar: {err}" if err
+                else f"Aviso: backup do save antigo falhou: {bak_err}" if bak_err else None)
+        if warn and self.mode == "noite":          # a noite so desenha o aviso do hub
+            self.say(warn, "warn", 6.0)
+        elif warn:
+            self.col.say(warn)
 
     def start_run(self, stage: str | None = None, tutorial: bool | None = None) -> None:
         """`stage` None = o padrao do core. `tutorial` None = decide pelo que o save ja viu."""
@@ -721,7 +806,8 @@ class HubController:
         run_seed = self.seed + self.runs_started
         stages = available_stages(self.content, self.save.progress)
         stage = stage or stages[-1]
-        first = stage == "estreia" and self.tutorial.begin(self.save, "liga" in stages)
+        first = (stage == "estreia" and (self.tutorial_enabled or bool(tutorial))
+                 and self.tutorial.begin(self.save, "liga" in stages))
         run = self.col.start_run(Random(run_seed), stage, first if tutorial is None else tutorial and first)
         self.rc = RunController(self.content, run_seed, ai_delay=self.ai_delay, run=run)
         self.mode = "run"
@@ -784,6 +870,8 @@ class HubController:
     def escape(self) -> bool:
         """ESC do jogo: faz o que o ESC ja fazia (cancelar, fechar, voltar). False = nada a
         cancelar no cercado/mapa/duelo/draft: a UI abre o menu de pausa."""
+        if self.mode == "noite" and self.night:
+            return self.night.escape()
         if self.mode == "run" and self.rc:
             ok = self.rc.escape()
             self._check_run_end()
@@ -796,18 +884,26 @@ class HubController:
         return True
 
     def go_menu(self) -> None:
-        """Pausa > SAIR PARA O MENU (so no cercado; o save ja foi gravado)."""
-        if self.mode == "cercado":
+        """Pausa > SAIR PARA O MENU (cercado e noite; o save ja foi gravado)."""
+        if self.mode == "noite":
+            self.night = None
+            self.mode = "menu"
+        elif self.mode == "cercado":
             self.close_ficha()
             self.area_open = None
             self.mode = "menu"
 
     def scene_key(self) -> str:
+        if self.mode == "noite" and self.night:
+            return f"noite_{self.night.scene}_{self.night.duels_started}"
         return f"run_{self.rc.screen}" if self.mode == "run" and self.rc else self.mode
 
     def key_enter(self) -> None:
         m = self.mode
-        if self.notice_open():
+        if m == "noite" and self.night:
+            self.night.key_enter()
+            self._check_night()
+        elif self.notice_open():
             self.notices = []
         elif m in ("colecao", "cercado"):
             if self.col.editing:
@@ -821,10 +917,14 @@ class HubController:
             self.enter_pen()
 
     def text_input(self, text: str) -> None:
+        if self.mode == "noite" and self.night:
+            self.night.type_text(text)
         if self.mode in ("colecao", "cercado"):
             self.col.type_text(text)
 
     def backspace(self) -> None:
+        if self.mode == "noite" and self.night:
+            self.night.backspace()
         if self.mode in ("colecao", "cercado"):
             self.col.backspace()
 
@@ -839,6 +939,8 @@ class HubController:
 
     @property
     def editing_text(self) -> bool:
+        if self.mode == "noite" and self.night:
+            return self.night.editing_text
         return self.mode in ("colecao", "cercado") and self.col is not None and self.col.editing
 
     # ------------------------------------------------------------ fim da run
@@ -957,6 +1059,9 @@ class HubController:
             self.adopt.update(dt)
         if self.breed:
             self.breed.update(dt)
+        if self.mode == "noite" and self.night:
+            self.night.update(dt)
+            self._check_night()
         if self.mode == "run" and self.rc:
             self.rc.update(dt)
             self._check_run_end()

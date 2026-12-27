@@ -15,7 +15,42 @@
       "required": ["texto", "audio"],
       "properties": {
         "texto": {"type": "string", "pattern": "^\\S+( \\S+){0,5}$"},
-        "audio": {"type": "string", "pattern": "^voz/[a-z0-9_-]+/[a-z0-9_]+_[0-9]+\\.ogg$"}
+        "audio": {"type": "string", "pattern": "^voz/[a-z0-9_-]+/[a-z0-9_]+_[0-9]+\\.ogg$"},
+        "partes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/parte"}}
+      }
+    },
+    "parte": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["voz", "texto"],
+      "properties": {"voz": {"enum": [1, 2, "juntos"]}, "texto": {"type": "string", "minLength": 1}}
+    },
+    "camadas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "percussao", "tensao"],
+      "properties": {
+        "base": {"$ref": "#/$defs/musica_path"},
+        "percussao": {"$ref": "#/$defs/musica_path"},
+        "tensao": {"$ref": "#/$defs/musica_path"}
+      }
+    },
+    "momento_noite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chance", "expressao", "linhas"],
+      "properties": {
+        "chance": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "expressao": {"enum": ["normal", "provocando", "atingido", "desesperado"]},
+        "linhas": {"type": "array", "minItems": 1, "maxItems": 1, "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["texto", "audio"],
+          "properties": {
+            "texto": {"type": "string", "pattern": "^\\S+( \\S+){0,7}$"},
+            "audio": {"type": "string", "pattern": "^voz/[a-z0-9_-]+/[a-z0-9_]+_[0-9]+\\.ogg$"}
+          }
+        }}
       }
     },
     "momento": {
@@ -51,12 +86,30 @@
     "rival": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["retrato", "cenario", "max_vozes_por_turno", "carta_forte_custo", "falas"],
+      "required": ["retrato", "cenario", "max_vozes_por_turno", "carta_forte_custo", "musica", "falas"],
       "properties": {
         "retrato": {"type": "string", "pattern": "^rivals/[a-z0-9_-]+$"},
         "cenario": {"type": "string", "pattern": "^[a-z0-9_]+$"},
         "max_vozes_por_turno": {"$ref": "#/$defs/positive_int"},
         "carta_forte_custo": {"$ref": "#/$defs/positive_int"},
+        "posicao_x": {"type": "integer"},
+        "musica": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["camadas"],
+          "properties": {"camadas": {"$ref": "#/$defs/camadas"}, "intro": {"$ref": "#/$defs/musica_path"}}
+        },
+        "falas_noite": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["noite_provoca", "noite_gato", "noite_truque", "noite_revanche"],
+          "properties": {
+            "noite_provoca": {"$ref": "#/$defs/momento_noite"},
+            "noite_gato": {"$ref": "#/$defs/momento_noite"},
+            "noite_truque": {"$ref": "#/$defs/momento_noite"},
+            "noite_revanche": {"$ref": "#/$defs/momento_noite"}
+          }
+        },
         "falas": {
           "type": "object",
           "additionalProperties": false,
@@ -99,16 +152,7 @@
       "additionalProperties": false,
       "required": ["camadas", "percussao_a_partir_do_turno", "tensao_lider_ate_pct", "duck_na_voz"],
       "properties": {
-        "camadas": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["base", "percussao", "tensao"],
-          "properties": {
-            "base": {"$ref": "#/$defs/musica_path"},
-            "percussao": {"$ref": "#/$defs/musica_path"},
-            "tensao": {"$ref": "#/$defs/musica_path"}
-          }
-        },
+        "camadas": {"$ref": "#/$defs/camadas"},
         "percussao_a_partir_do_turno": {"$ref": "#/$defs/positive_int"},
         "tensao_lider_ate_pct": {"$ref": "#/$defs/pct"},
         "duck_na_voz": {"type": "number", "minimum": 0, "maximum": 1}

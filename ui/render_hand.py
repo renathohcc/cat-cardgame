@@ -80,7 +80,8 @@ def draw_hand(surf: pygame.Surface, ctrl, ui, hover: tuple | None = None) -> int
             r = _lifted(r, tm, 1.0 if sel and i != hov_i else fk)
         elif focus_i is not None and fk > 0:
             r = keep_clear(r.move(round(anim.spread_dx(i, focus_i, tm.hover_spread) * fk), 0))
-        draw_card(surf, r, card, card.atk, card.hp, card.hp, card.keywords, cost=ctrl.hand_cost(card))
+        draw_card(surf, r, card, card.atk, card.hp, card.hp, card.keywords, cost=ctrl.hand_cost(card),
+                  show_stats=ctrl.shows("stats"))
         if not ok:
             tint(surf, r, DARK, 140)   # so escurece; o motivo aparece no toast ao clicar
         elif ctrl.can_act():

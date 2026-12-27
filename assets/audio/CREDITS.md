@@ -68,4 +68,15 @@ As tres camadas sao composicao e sintese proprias (`assets/tools/gerar_musica.py
 | music/duelo_camada_percussao.ogg | composicao propria, `gerar_musica.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -23,5 LUFS, laco ciclico |
 | music/duelo_camada_tensao.ogg | composicao propria, `gerar_musica.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -24 LUFS, laco ciclico |
 
-Voz (`voz/tonho/*.ogg`, 14 falas): **gerada por IA no ElevenLabs (elevenlabs.io), plano GRATUITO**. **Somente uso nao comercial; exige credito ao ElevenLabs** ("elevenlabs.io" ou "11.ai" no titulo ao publicar). O jogo fica gratuito e nao comercial enquanto estas falas estiverem nele (decisao do dono, 2026-12-27). Fonte: https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform . Mono 44,1 kHz, -16 LUFS (`assets/tools/importar_voz.py`). O aviso de CC0 no topo deste arquivo **nao** vale para estas falas. As falas anteriores, do Piper, nao sao usadas no jogo.
+Voz (`voz/tonho/*.ogg`, 18 falas, sendo 4 `noite_*` da etapa B; e `voz/irmaos-pimenta/*.ogg`, 14 falas montadas de 22 gravacoes): **gerada por IA no ElevenLabs (elevenlabs.io), plano GRATUITO**. **Somente uso nao comercial; exige credito ao ElevenLabs** ("elevenlabs.io" ou "11.ai" no titulo ao publicar). O jogo fica gratuito e nao comercial enquanto estas falas estiverem nele (decisao do dono, 2026-12-27). Fonte: https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform . Mono 44,1 kHz, -16 LUFS (`assets/tools/importar_voz.py`). O aviso de CC0 no topo deste arquivo **nao** vale para estas falas. As falas anteriores, do Piper, nao sao usadas no jogo.
+
+## Etapa B: trilha dos Irmaos Pimenta (2026-12-27)
+
+Composicao e sintese proprias (`assets/tools/gerar_musica_pimenta.py`, proposta B escolhida pelo Renatho, mais a intro em crescendo), sem amostras, faixas ou downloads de terceiros. Camadas em laco de 2419200 amostras (40 compassos a 175 BPM, mi frigio dominante).
+
+| arquivo final | fonte / arquivo original | autor | licenca | alteracoes |
+|---|---|---|---|---|
+| music/pimenta_intro.ogg | composicao propria, `gerar_musica_pimenta.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, 8 compassos a 175 BPM, 483840 amostras; toca uma vez antes do laco |
+| music/pimenta_camada_base.ogg | composicao propria, `gerar_musica_pimenta.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -22 LUFS, laco ciclico |
+| music/pimenta_camada_percussao.ogg | composicao propria, `gerar_musica_pimenta.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -23,5 LUFS, laco ciclico |
+| music/pimenta_camada_tensao.ogg | composicao propria, `gerar_musica_pimenta.py` | projeto Chaoscats | CC0 / sem terceiros | estereo 44,1 kHz, -24 LUFS, laco ciclico |

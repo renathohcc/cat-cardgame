@@ -12,8 +12,9 @@ import pytest
 
 from core import kennel_slots, occupied, read_save
 from core import save as core_save
+from noite_helpers import sair_da_noite
 from ui.scenes_run import autoplay
-from ui_eco_helpers import (area_def, buy_area_at_yard, draw_texts, game_content, new_hub, to_result, write_v1)
+from ui_eco_helpers import (area_def, buy_area_at_yard, draw_texts, game_content, has_text, new_hub, to_result, write_v1)
 
 
 @pytest.fixture(scope="module")
@@ -30,7 +31,7 @@ def jogar_uma_run(h, seed: int) -> None:
     assert h.mode == "cercado"
     h.click(("pen_btn", "start"))
     assert h.mode == "torneio"                     # E1.9: escolha do torneio
-    h.click(("stage", "estreia"))                  # colecao inicial: a Estreia e que da moedas
+    h.click(("stage", "liga"))                     # a Estreia saiu do jogo (Primeira Noite)
     assert h.mode == "run"
     autoplay(h.rc, Random(seed))
     h.update(0.0)                                  # o hub percebe o fim da run
@@ -54,20 +55,25 @@ def test_fluxo_completo_v1_migracao_backup_run_moedas_compra_e_reabrir(c, tmp_pa
     assert h.can_continue and h.load_error is None and h.save.migrated_from == 1
     assert p.read_bytes() == original and not bak.exists()
     h.click(("menu", "continue"))
+    sair_da_noite(h)
     assert h.mode == "cercado" and h.save.prestige == 1 and h.save.coins == 0
 
     # 2. primeira run: o primeiro save grava v3 e cria o backup do v1
     jogar_uma_run(h, 1)
-    assert h.summary.settlement.counted
     assert versao(p) == 4 and bak.read_bytes() == original and versao(bak) == 1
+    # Na Liga a 1a run pode cair no 1o no (nao conta nem paga): o que vale e o saldo bater
+    # com o resumo da run, partindo de 0 moedas.
+    st = h.summary.settlement
+    assert h.save.coins == st.coins == sum(v for _, v in st.earnings)
+    assert st.counted or st.coins == 0
 
     # 3. mais runs ate juntar o preco da area; o backup nunca muda
-    n = 1
-    while h.save.coins < price and n < 15:
+    n = 1                                          # na Liga, cair no 1o no nao conta nem paga
+    while h.save.coins < price and n < 40:
         n += 1
         jogar_uma_run(h, n)
         assert bak.read_bytes() == original
-    assert h.save.coins >= price, "a IA deveria juntar o preco da 1a area em poucas runs"
+    assert h.save.coins >= price, "a IA deveria juntar o preco da 1a area em algumas runs"
     assert h.save.lifetime["runs_completed"] >= 1
 
     # 4. fim de run deu moedas e o dinheiro e o do save em disco
@@ -91,6 +97,7 @@ def test_fluxo_completo_v1_migracao_backup_run_moedas_compra_e_reabrir(c, tmp_pa
     assert s2.lifetime == h.save.lifetime and s2.prestige == h.save.prestige
     assert len(s2.cats) == len(h.save.cats) and s2.deck == h.save.deck
     h2.click(("menu", "continue"))
+    sair_da_noite(h2)
     assert f"{occupied(s2)}/{kennel_slots(c, s2)}" in draw_texts(h2)
     assert h2.shop.area(area_def(c, 0)["id"]).done
     assert bak.read_bytes() == original and versao(bak) == 1
@@ -101,9 +108,11 @@ def test_reabrir_depois_da_migracao_e_gravar_de_novo_nao_recria_backup(c, tmp_pa
     original = write_v1(p, c)
     h = new_hub(p)
     h.click(("menu", "continue"))
+    sair_da_noite(h)
     assert h.persist() is None
     h2 = new_hub(p)
     h2.click(("menu", "continue"))
+    sair_da_noite(h2)
     h2.save.coins += 5
     assert h2.persist() is None
     assert p.with_name("save.v1.bak").read_bytes() == original
@@ -116,6 +125,7 @@ def test_novo_jogo_sobre_v1_migrado_nao_perde_o_backup_v1(c, tmp_path):
     original = write_v1(p, c)
     h = new_hub(p)
     h.click(("menu", "continue"))
+    sair_da_noite(h)
     h.persist()                                              # v1 -> v3, cria save.v1.bak
     h.mode = "menu"
     h.click(("menu", "new_game"))
@@ -128,6 +138,7 @@ def test_v1_com_moedas_e_gatos_chega_integro_na_ui(c, tmp_path):
     write_v1(p, c, coins=9)
     h = new_hub(p)
     h.click(("menu", "continue"))
+    sair_da_noite(h)
     assert h.save.coins == 9 and len(h.save.cats) == 12 and len(h.save.deck) == 8
     assert "9" in draw_texts(h)
     assert f"{occupied(h.save)}/{kennel_slots(c, h.save)}" in draw_texts(h)
@@ -151,6 +162,7 @@ def test_backup_falho_nao_derruba_a_ui_e_o_save_v3_e_gravado(c, tmp_path, monkey
     falha_no_backup(monkeypatch)
     h = new_hub(p)
     h.click(("menu", "continue"))
+    sair_da_noite(h)
     h.save.coins = area_def(c, 0)["price"]
     buy_area_at_yard(h, area_def(c, 0)["id"])
     assert area_def(c, 0)["id"] in h.save.areas_unlocked          # a compra vale
@@ -165,17 +177,18 @@ def test_backup_falho_do_v1_avisa_o_jogador_na_ui(c, tmp_path, monkeypatch):
     falha_no_backup(monkeypatch)
     h = new_hub(p)
     h.click(("menu", "continue"))
+    sair_da_noite(h)
     erro = h.persist()
     avisos = textos_de_aviso(h)
     assert erro or any("backup" in t.lower() for t in avisos)
 
 
-def test_backup_falho_do_v1_aparece_em_toast_depois_de_comprar_area(c, tmp_path, monkeypatch):
+def test_backup_falho_do_v1_aparece_em_toast_ao_continuar(c, tmp_path, monkeypatch):
+    """A Primeira Noite grava logo no CONTINUAR: o aviso precisa aparecer ali, na tela."""
     p = tmp_path / "save.json"
     write_v1(p, c)
     falha_no_backup(monkeypatch)
     h = new_hub(p)
     h.click(("menu", "continue"))
-    h.save.coins = area_def(c, 0)["price"]
-    buy_area_at_yard(h, area_def(c, 0)["id"])
-    assert any("backup" in t.lower() for t in textos_de_aviso(h))
+    assert h.mode == "noite"
+    assert has_text(draw_texts(h), "backup")

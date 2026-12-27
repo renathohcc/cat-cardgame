@@ -8,6 +8,7 @@ from typing import Any
 import jsonschema
 
 from core.collars import KNOWN_COLLARS
+from core.night_check import check_night
 from core.manias import KNOWN_MANIAS
 from core.progression import POOL_KINDS, unlocked, unlocked_tricks
 from core.types import Content
@@ -218,7 +219,7 @@ def load_content(data_dir: Path) -> Content:
         _validate(data_dir, name, docs[name])
     extras: dict[str, Any] = {}
     for name in ("specials", "effects", "enemies", "run", "shop", "manias", "collars",
-                 "progression"):
+                 "progression", "primeira_noite"):
         if (data_dir / f"{name}.json").exists():
             doc = _read(data_dir, name)
             _validate(data_dir, name, doc)
@@ -237,6 +238,7 @@ def load_content(data_dir: Path) -> Content:
         manias=_index(extras.get("manias", {}).get("manias", []), "manias"),
         collars=_index(extras.get("collars", {}).get("collars", []), "collars"),
         progression=extras.get("progression"),
+        night=extras.get("primeira_noite"),
     )
     _cross_check(content)
     _cross_check_phase3(content)
@@ -245,4 +247,5 @@ def load_content(data_dir: Path) -> Content:
     _cross_check_manias(content)
     _cross_check_etapa1(content)
     _cross_check_progression(content)
+    check_night(content)
     return content

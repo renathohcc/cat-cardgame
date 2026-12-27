@@ -27,6 +27,7 @@
       "cenario": "beco",
       "max_vozes_por_turno": 1,
       "carta_forte_custo": 3,
+      "musica": {"camadas": {"base": "music/duelo_camada_base.ogg", "percussao": "music/duelo_camada_percussao.ogg", "tensao": "music/duelo_camada_tensao.ogg"}},
       "falas": {
         "entrada": {"chance": 1.0, "expressao": "provocando", "linhas": [
           {"texto": "Hoje a sorte muda, escuta só!", "audio": "voz/tonho/entrada_1.ogg"},

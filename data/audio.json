@@ -313,6 +313,26 @@
       "volume": 1.0,
       "loop": true
     },
+    "pimenta_intro": {
+      "file": "music/pimenta_intro.ogg",
+      "volume": 1.0,
+      "loop": false
+    },
+    "pimenta_camada_base": {
+      "file": "music/pimenta_camada_base.ogg",
+      "volume": 1.0,
+      "loop": true
+    },
+    "pimenta_camada_percussao": {
+      "file": "music/pimenta_camada_percussao.ogg",
+      "volume": 1.0,
+      "loop": true
+    },
+    "pimenta_camada_tensao": {
+      "file": "music/pimenta_camada_tensao.ogg",
+      "volume": 1.0,
+      "loop": true
+    },
     "vitoria": {
       "file": "music/vitoria.ogg",
       "volume": 1.0,

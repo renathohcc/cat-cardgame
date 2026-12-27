@@ -36,6 +36,9 @@ def _portrait(ctrl: Controller) -> pygame.Surface | None:
 
 def draw_rival(surf: pygame.Surface, ctrl: Controller, ui) -> None:
     clip = L.rival_rect()
+    pos_x = (ctrl.rival or {}).get("posicao_x", L.RIVAL_POS[0])
+    if pos_x > L.RIVAL_POS[0]:          # busto largo: passa da coluna (as cartas vem por cima)
+        clip.width = max(clip.width, pos_x + 200)
     art = _portrait(ctrl)
     old = surf.get_clip()
     surf.set_clip(clip)
@@ -44,29 +47,36 @@ def draw_rival(surf: pygame.Surface, ctrl: Controller, ui) -> None:
         pygame.draw.rect(surf, mix_c(C["enemy"], DARK, 0.6), body, border_radius=24)
         pygame.draw.circle(surf, mix_c(C["enemy"], DARK, 0.45), (body.centerx, clip.y + 70), 40)
     else:
-        x, y = L.RIVAL_POS
+        x, y = pos_x, L.RIVAL_POS[1]
         if art.get_width() != 200:                    # retrato ampliado: centrado e no pe da coluna
             x, y = clip.centerx - art.get_width() // 2, clip.bottom - art.get_height()
         surf.blit(art, (x, y))
     surf.set_clip(old)
 
 
-def draw_balloon(surf: pygame.Surface, ctrl: Controller) -> None:
-    b = ctrl.balloon
-    if b is None:
-        return
-    area = L.balloon_rect()
-    lines = font.wrap(b.text, area.w - 14)
-    w = min(area.w, max(font.width(ln) for ln in lines) + 16)
-    r = pygame.Rect(0, 0, w, len(lines) * LINE + 10)
+VOICE_INK = {1: (150, 40, 34), 2: (30, 62, 140), "juntos": BALLOON_INK}
+
+
+def balloon_at(surf: pygame.Surface, b, area: pygame.Rect, tail: str = "up") -> None:
+    """Balao de fala centrado no topo de `area`; com `partes` (dois irmaos), uma voz por cor."""
+    parts = b.parts or ({"voz": "juntos", "texto": b.text},)
+    rows = [(ln, VOICE_INK.get(p.get("voz"), BALLOON_INK))
+            for p in parts for ln in font.wrap(p["texto"], area.w - 14)]
+    w = min(area.w, max(font.width(ln) for ln, _ in rows) + 16)
+    r = pygame.Rect(0, 0, w, len(rows) * LINE + 10)
     r.midtop = (area.centerx, area.y + 8)
-    tail = [(r.centerx - 8, r.y + 1), (r.centerx + 2, r.y - 8), (r.centerx + 8, r.y + 1)]
+    tip = [(r.centerx - 8, r.y + 1), (r.centerx + 2, r.y - 8), (r.centerx + 8, r.y + 1)]
     pygame.draw.rect(surf, DARK, r.inflate(4, 4), border_radius=10)
-    pygame.draw.polygon(surf, DARK, [(tail[0][0] - 2, r.y), (tail[1][0], tail[1][1] - 2), (tail[2][0] + 2, r.y)])
+    pygame.draw.polygon(surf, DARK, [(tip[0][0] - 2, r.y), (tip[1][0], tip[1][1] - 2), (tip[2][0] + 2, r.y)])
     pygame.draw.rect(surf, BALLOON_BG, r, border_radius=8)
-    pygame.draw.polygon(surf, BALLOON_BG, tail)
-    for k, ln in enumerate(lines):
-        font.draw_box(surf, ln, r.centerx, r.y + 6 + k * LINE, BALLOON_INK, r.w - 6, align="center")
+    pygame.draw.polygon(surf, BALLOON_BG, tip)
+    for k, (ln, ink) in enumerate(rows):
+        font.draw_box(surf, ln, r.centerx, r.y + 6 + k * LINE, ink, r.w - 6, align="center")
+
+
+def draw_balloon(surf: pygame.Surface, ctrl: Controller) -> None:
+    if ctrl.balloon is not None:
+        balloon_at(surf, ctrl.balloon, L.balloon_rect())
 
 
 def draw_log_button(surf: pygame.Surface, ctrl: Controller, ui) -> None:

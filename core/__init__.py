@@ -14,6 +14,11 @@ from core.collection import (autofill_deck, available_cats, deck_cats, get_cat,
 from core.content import load_content, player_deck_size, player_tricks
 from core.duel import card_cost
 from core.mapgen import generate_map
+from core.first_night import (NightDuel, NightResult, lesson_actions, night_available,
+                              night_begin, night_create_duel, night_end,
+                              night_finish_duel, night_player_cat, night_set_name,
+                              night_skip, night_suggested_name, night_texts,
+                              night_tricks, night_pick_trick)
 from core.kennel import (AreaStatus, AreaUnlock, area_status, areas_blocked_by_coins,
                          areas_blocked_by_prestige, areas_status, available_areas,
                          can_adopt, couples_allowed, kennel_capacity, kennel_over_limit,
@@ -33,7 +38,7 @@ from core.save import (SaveData, migrate_save_dict, new_game, read_save, save_fr
                        save_to_dict, write_save)
 from core.shop import (available_decorations, buy_decoration, buy_ration,
                        decoration_catalog, next_goal, ration_stock, rations_catalog)
-from core.types import Cat, Content, Stage, Stats
+from core.types import Cat, Content, NightState, Stage, Stats
 
 __all__ = ["neighbor_slots", "neighbors", "front_slot", "front_cat", "recalc_positions",
            "POSITION_RULES", "load_content", "roll_cat", "cat_stats", "Cat", "Content", "Stage", "Stats",
@@ -65,4 +70,9 @@ __all__ = ["neighbor_slots", "neighbors", "front_slot", "front_cat", "recalc_pos
            "available_stages", "default_stage", "breed_unlocked", "unlocked",
            "unlocked_tricks", "run_hp", "next_hp_upgrade", "can_buy_hp_upgrade",
            "buy_hp_upgrade", "milestone_info", "milestones_status", "tutorial_texts",
-           "default_progress"]
+           "default_progress",
+           # B1 (Primeira Noite)
+           "NightState", "NightDuel", "NightResult", "night_available", "night_begin",
+           "night_suggested_name", "night_player_cat", "night_set_name", "night_tricks",
+           "night_pick_trick", "night_create_duel", "lesson_actions", "night_finish_duel",
+           "night_skip", "night_end", "night_texts"]

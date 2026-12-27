@@ -16,7 +16,7 @@ from typing import Any
 from core.cats import roll_cat, roll_mania
 from core.content import player_deck_size
 from core.progression import default_progress, milestones_met
-from core.types import Cat, Content
+from core.types import Cat, Content, NightState
 
 __all__ = ["SaveData", "new_game", "save_to_dict", "save_from_dict",
            "write_save", "read_save", "meta_cfg", "start_cats", "name_max_length",
@@ -28,6 +28,9 @@ _V1_KEYS = ("schema_version", "cats", "deck", "coins", "next_cat_id", "breeding"
             "pity", "progress", "dex", "items", "settings")
 _KEYS = _V1_KEYS + ("prestige", "areas_unlocked", "rations", "decorations_owned",
                     "first_league_win_claimed", "lifetime")
+_OPTIONAL_KEYS = ("pending_adoption", "legacy_capacity", "first_night")
+_NIGHT_KEYS = ("step", "duel", "name", "trick", "defeats")
+NIGHT_STEPS = ("nome", "duelo", "truque", "festa")
 _HISTORY_KEYS = ("runs", "duels_won", "bosses_defeated")
 _LIFETIME_KEYS = ("runs_completed", "duels_won")
 _CAT_REQUIRED = ("id", "breed", "sex", "nature", "iv_atk", "iv_hp", "stage",
@@ -52,6 +55,7 @@ class SaveData:
     items: dict[str, Any] = field(default_factory=lambda: {"nature_item": False})
     settings: dict[str, Any] = field(default_factory=dict)
     pending_adoption: dict[str, Any] | None = None   # {cats: [Cat], result, nodes_cleared}
+    first_night: NightState | None = None   # Primeira Noite em andamento
     # save v2 (economia)
     prestige: int = 1
     areas_unlocked: list[str] = field(default_factory=list)
@@ -63,6 +67,8 @@ class SaveData:
     legacy_capacity: int = 0            # vagas extras de saves v1 (ausente = 0)
     migrated_from: int | None = None    # versao lida do arquivo, se foi migrado (nao serializa)
     deck_trimmed: int = 0     # gatos tirados do deck ao abrir (deck menor agora; nao serializa)
+    # criado por `new_game` nesta sessao (nao serializa: save lido do arquivo e antigo)
+    created_now: bool = field(default=False, compare=False)
 
 
 def register_dex(save: SaveData, cat: Cat) -> None:
@@ -104,7 +110,7 @@ def new_game(content: Content, rng: Random) -> SaveData:
     Com data/progression.json: IV de 1 a `start.iv_max` (pesos de rules.iv_weights)
     e exatamente `start.cats_with_mania` gatos com mania, ao menos um deles no
     deck inicial."""
-    save = SaveData(rations=zero_rations(content))
+    save = SaveData(rations=zero_rations(content), created_now=True)
     for cat in _starting_cats(content, rng):
         cat.id = format_cat_id(save.next_cat_id)
         save.next_cat_id += 1
@@ -158,6 +164,10 @@ def save_to_dict(save: SaveData) -> dict[str, Any]:
     }
     if save.legacy_capacity > 0:
         out["legacy_capacity"] = save.legacy_capacity
+    if save.first_night is not None:
+        night = out["first_night"] = asdict(save.first_night)
+        if not night["new_game"]:
+            del night["new_game"]          # ausente = save antigo
     if save.pending_adoption is not None:
         p = save.pending_adoption
         out["pending_adoption"] = {
@@ -264,7 +274,7 @@ def save_from_dict(d: Any, content: Content | None = None,
     missing = [k for k in _KEYS if k not in d]
     if missing:
         raise ValueError(f"save invalido: faltam campos {missing}")
-    extra = [k for k in d if k not in _KEYS and k not in ("pending_adoption", "legacy_capacity")]
+    extra = [k for k in d if k not in _KEYS and k not in _OPTIONAL_KEYS]
     if extra:
         raise ValueError(f"save invalido: campos desconhecidos {extra}")
     if not isinstance(d["cats"], list) or not isinstance(d["deck"], list) \
@@ -350,7 +360,33 @@ def save_from_dict(d: Any, content: Content | None = None,
                     pity=copy.deepcopy(pity), progress=copy.deepcopy(progress),
                     dex=copy.deepcopy(dex), items=copy.deepcopy(items),
                     settings=copy.deepcopy(settings), pending_adoption=pending,
+                    first_night=_night_from_dict(d.get("first_night"), content),
                     migrated_from=migrated_from, deck_trimmed=trimmed, **econ)
+
+
+def _night_from_dict(n: Any, content: Content | None) -> NightState | None:
+    if n is None:
+        return None
+    if not isinstance(n, dict) or set(n) - {"new_game"} != set(_NIGHT_KEYS):
+        raise ValueError("save invalido: first_night malformado")
+    if not isinstance(n.get("new_game", False), bool):
+        raise ValueError("save invalido: first_night.new_game deve ser booleano")
+    if n["step"] not in NIGHT_STEPS:
+        raise ValueError(f"save invalido: first_night.step invalido: {n['step']!r}")
+    for key in ("name", "trick"):
+        if n[key] is not None and (not isinstance(n[key], str) or not n[key]):
+            raise ValueError(f"save invalido: first_night.{key} invalido")
+    if not isinstance(n["defeats"], dict):
+        raise ValueError("save invalido: first_night.defeats deve ser objeto")
+    defeats = {k: _int(v, f"first_night.defeats.{k}", 0) for k, v in n["defeats"].items()}
+    top = None
+    if content is not None and content.night:
+        top = len(content.night["duelos"]) - 1
+        if n["trick"] is not None and n["trick"] not in content.night["truques_oferecidos"]:
+            raise ValueError(f"save invalido: first_night.trick desconhecido: {n['trick']!r}")
+    return NightState(step=n["step"], duel=_int(n["duel"], "first_night.duel", 0, top),
+                      name=n["name"], trick=n["trick"], defeats=defeats,
+                      new_game=n.get("new_game", False))
 
 
 def _check_progression_fields(progress: dict[str, Any], content: Content | None) -> None:

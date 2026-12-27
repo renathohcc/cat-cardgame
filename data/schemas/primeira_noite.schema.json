@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Primeira Noite: time, cartas, três duelos, lições e falas das cenas",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "gato_do_jogador", "time", "cartas", "truques_oferecidos", "moedas_por_duelo",
+               "duelos", "falas"],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "iv": {"type": "integer", "minimum": 1, "maximum": 5},
+    "sexo": {"enum": ["m", "f"]},
+    "nome": {"type": "string", "minLength": 1, "maxLength": 16},
+    "slot": {"type": "integer", "minimum": 0, "maximum": 4},
+    "alvo": {"type": "integer", "minimum": -1, "maximum": 4},
+    "fala": {"type": "string", "pattern": "^\\S+( \\S+){0,7}$"},
+    "ordem": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/id"}},
+    "gato_time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "raca", "iv_atk", "iv_hp", "nature", "sexo", "nome", "mania"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "raca": {"$ref": "#/$defs/id"},
+        "iv_atk": {"$ref": "#/$defs/iv"},
+        "iv_hp": {"$ref": "#/$defs/iv"},
+        "nature": {"$ref": "#/$defs/id"},
+        "sexo": {"$ref": "#/$defs/sexo"},
+        "nome": {"$ref": "#/$defs/nome"},
+        "mania": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/id"}]}
+      }
+    },
+    "acao_roteiro": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["acao", "mao", "slot"],
+          "properties": {
+            "acao": {"const": "jogar"},
+            "mao": {"type": "integer", "minimum": 0},
+            "slot": {"$ref": "#/$defs/slot"},
+            "alvo": {"$ref": "#/$defs/alvo"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["acao", "slot", "alvo"],
+          "properties": {
+            "acao": {"const": "atacar"},
+            "slot": {"$ref": "#/$defs/slot"},
+            "alvo": {"$ref": "#/$defs/alvo"}
+          }
+        }
+      ]
+    },
+    "licao": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "fala"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$"},
+        "fala": {"$ref": "#/$defs/fala"},
+        "exige": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["acao"],
+          "properties": {
+            "acao": {"enum": ["jogar", "atacar", "passar"]},
+            "carta": {"$ref": "#/$defs/id"},
+            "slot": {"$ref": "#/$defs/slot"},
+            "alvo": {"$ref": "#/$defs/alvo"}
+          }
+        }
+      }
+    },
+    "duelo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "rival", "vida_rival", "revanche_bonus", "licoes"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "rival": {"$ref": "#/$defs/id"},
+        "vida_rival": {"type": "integer", "minimum": 1},
+        "revanche_bonus": {"type": "integer", "minimum": 0},
+        "ordem_jogador": {"$ref": "#/$defs/ordem"},
+        "ordem_rival": {"$ref": "#/$defs/ordem"},
+        "roteiro_rival": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/acao_roteiro"}}},
+        "licoes": {"type": "array", "items": {"$ref": "#/$defs/licao"}}
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {"const": 1},
+    "gato_do_jogador": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["raca", "iv_atk", "iv_hp", "nature", "sexo", "nomes_sugeridos"],
+      "properties": {
+        "raca": {"$ref": "#/$defs/id"},
+        "iv_atk": {"$ref": "#/$defs/iv"},
+        "iv_hp": {"$ref": "#/$defs/iv"},
+        "nature": {"$ref": "#/$defs/id"},
+        "sexo": {"$ref": "#/$defs/sexo"},
+        "nomes_sugeridos": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/nome"}}
+      }
+    },
+    "time": {"type": "array", "minItems": 7, "maxItems": 7, "items": {"$ref": "#/$defs/gato_time"}},
+    "cartas": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/id"}},
+    "truques_oferecidos": {"type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true,
+                           "items": {"$ref": "#/$defs/id"}},
+    "moedas_por_duelo": {"type": "integer", "minimum": 0},
+    "duelos": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/duelo"}},
+    "falas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cena_1", "cena_3", "cena_6"],
+      "properties": {
+        "cena_1": {"$ref": "#/$defs/fala"},
+        "cena_3": {"$ref": "#/$defs/fala"},
+        "cena_6": {"$ref": "#/$defs/fala"}
+      }
+    }
+  }
+}
